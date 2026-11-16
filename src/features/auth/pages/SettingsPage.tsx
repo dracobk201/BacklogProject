@@ -75,7 +75,9 @@ const SettingsPage: React.FC<SettingsPageProps> = ({ className = '' }) => {
                                 }}
                             >
                                 <SelectTrigger className="min-h-11 sm:min-h-[38px]">
-                                    <SelectValue placeholder={t('settings.language')} />
+                                    <SelectValue
+                                        placeholder={t('settings.language')}
+                                    />
                                 </SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value="en">
@@ -103,7 +105,10 @@ const SettingsPage: React.FC<SettingsPageProps> = ({ className = '' }) => {
                                 ) : (
                                     <Sun className="w-4 h-4 text-muted-foreground" />
                                 )}
-                                <Label htmlFor="theme-switch" className="text-sm font-medium">
+                                <Label
+                                    htmlFor="theme-switch"
+                                    className="text-sm font-medium"
+                                >
                                     {t('settings.darkMode')}
                                 </Label>
                             </div>

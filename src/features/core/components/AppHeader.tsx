@@ -51,7 +51,8 @@ const AppHeader: React.FC<AppHeaderProps> = ({ className = '' }) => {
             isActive: (pathname) =>
                 pathname.startsWith('/games') &&
                 !pathname.startsWith('/games/add-game') &&
-                !pathname.startsWith('/games/rating-config')
+                !pathname.startsWith('/games/rating-config') &&
+                !pathname.startsWith('/games/import')
         },
         {
             key: 'rating-config',
@@ -94,7 +95,9 @@ const AppHeader: React.FC<AppHeaderProps> = ({ className = '' }) => {
                     className="flex items-center space-x-2 cursor-pointer touch-manipulation"
                     role="button"
                     tabIndex={0}
-                    onKeyDown={(e) => e.key === 'Enter' && navigate({ to: '/' })}
+                    onKeyDown={(e) =>
+                        e.key === 'Enter' && navigate({ to: '/' })
+                    }
                     aria-label="Go to Dashboard"
                 >
                     <div className="w-8 h-8 rounded-lg bg-primary text-primary-foreground flex items-center justify-center font-bold">
@@ -142,7 +145,9 @@ const AppHeader: React.FC<AppHeaderProps> = ({ className = '' }) => {
                         className="flex items-center justify-center h-9 px-3 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 active:scale-95 transition-all touch-manipulation min-w-9"
                     >
                         <Plus className="w-4 h-4 md:mr-1.5" />
-                        <span className="hidden md:inline">{t('appLayout.addGame')}</span>
+                        <span className="hidden md:inline">
+                            {t('appLayout.addGame')}
+                        </span>
                     </button>
 
                     {/* Logout Button */}
@@ -153,7 +158,9 @@ const AppHeader: React.FC<AppHeaderProps> = ({ className = '' }) => {
                         className="flex items-center justify-center h-9 px-2.5 rounded-md border border-border text-muted-foreground hover:text-destructive hover:border-destructive/50 transition-colors text-sm font-medium active:scale-95 touch-manipulation"
                     >
                         <LogOut className="w-4 h-4 md:mr-1.5" />
-                        <span className="hidden md:inline">{t('appLayout.logout')}</span>
+                        <span className="hidden md:inline">
+                            {t('appLayout.logout')}
+                        </span>
                     </button>
                 </div>
             </div>
@@ -162,4 +169,3 @@ const AppHeader: React.FC<AppHeaderProps> = ({ className = '' }) => {
 };
 
 export default AppHeader;
-

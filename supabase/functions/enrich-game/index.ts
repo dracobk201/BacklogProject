@@ -15,6 +15,7 @@ const IGDB_CLIENT_ID = Deno.env.get('IGDB_CLIENT_ID') || '';
 const IGDB_CLIENT_SECRET = Deno.env.get('IGDB_CLIENT_SECRET') || '';
 const IGDB_ACCESS_TOKEN = Deno.env.get('IGDB_ACCESS_TOKEN') || '';
 const OPENCRITIC_API_KEY = Deno.env.get('OPENCRITIC_API_KEY') || '';
+const STEAM_API_KEY = Deno.env.get('STEAM_API_KEY') || '';
 
 interface IGDBExternalGame {
     category: number;
@@ -54,7 +55,11 @@ const getIGDBAccessToken = async (forceRefresh = false): Promise<string> => {
     if (IGDB_CLIENT_ID && IGDB_CLIENT_SECRET) {
         const now = Date.now();
         // Return cached token if still valid (buffer of 5 minutes)
-        if (!forceRefresh && cachedIgdbToken && now < tokenExpiresAt - 300_000) {
+        if (
+            !forceRefresh &&
+            cachedIgdbToken &&
+            now < tokenExpiresAt - 300_000
+        ) {
             return cachedIgdbToken;
         }
 
@@ -67,7 +72,9 @@ const getIGDBAccessToken = async (forceRefresh = false): Promise<string> => {
         const res = await fetch(tokenUrl, { method: 'POST' });
         if (!res.ok) {
             const errBody = await res.text();
-            throw new Error(`Failed to obtain Twitch OAuth token (${res.status}): ${errBody}`);
+            throw new Error(
+                `Failed to obtain Twitch OAuth token (${res.status}): ${errBody}`
+            );
         }
 
         const tokenData = await res.json();
@@ -273,6 +280,174 @@ const getGameLengthFromHLTB = async (
     }
 };
 
+interface SteamImportedGame {
+    steam_app_id: string;
+    game_title: string;
+    playtime_forever_minutes: number;
+    cover_url: string;
+}
+
+const resolveSteamIdentifier = async (
+    rawInput: string,
+    apiKey: string
+): Promise<{ steamId: string | null; vanity: string | null }> => {
+    let cleaned = rawInput.trim();
+    // Check if input is a URL
+    const profileMatch = cleaned.match(
+        /steamcommunity\.com\/profiles\/(\d{17})/i
+    );
+    if (profileMatch) {
+        return { steamId: profileMatch[1], vanity: null };
+    }
+
+    const idMatch = cleaned.match(/steamcommunity\.com\/id\/([^/?#]+)/i);
+    if (idMatch) {
+        cleaned = idMatch[1];
+    }
+
+    // Check if cleaned input is 17-digit numeric steamId
+    if (/^\d{17}$/.test(cleaned)) {
+        return { steamId: cleaned, vanity: null };
+    }
+
+    // Otherwise it is treated as vanity URL
+    const vanity = cleaned;
+    if (apiKey) {
+        try {
+            const res = await fetch(
+                `https://api.steampowered.com/ISteamUser/ResolveVanityURL/v0001/?key=${apiKey}&vanityurl=${encodeURIComponent(vanity)}`
+            );
+            if (res.ok) {
+                const data = await res.json();
+                if (
+                    data.response &&
+                    data.response.success === 1 &&
+                    data.response.steamid
+                ) {
+                    return { steamId: data.response.steamid, vanity };
+                }
+            }
+        } catch (e) {
+            console.warn('Failed resolving vanity URL via Steam API:', e);
+        }
+    }
+
+    return { steamId: null, vanity };
+};
+
+const fetchSteamGamesList = async (
+    steamId: string | null,
+    vanity: string | null,
+    apiKey: string
+): Promise<SteamImportedGame[]> => {
+    // 1. Try official Steam Web API if key and steamId are available
+    if (apiKey && steamId) {
+        try {
+            const url = `https://api.steampowered.com/IPlayerService/GetOwnedGames/v0001/?key=${apiKey}&steamid=${steamId}&include_appinfo=1&include_played_free_games=1`;
+            const res = await fetch(url);
+            if (res.status === 403) {
+                throw new Error(
+                    'Steam API authentication failed (403). Please verify that the STEAM_API_KEY is valid.'
+                );
+            }
+            if (res.ok) {
+                const json = await res.json();
+                if (json.response && Array.isArray(json.response.games)) {
+                    if (json.response.games.length === 0) {
+                        throw new Error(
+                            'Steam connected, but returned 0 games. Please ensure that "Game details" are set to "Public" in your Steam Privacy Settings.'
+                        );
+                    }
+                    return json.response.games.map(
+                        (g: {
+                            appid: number;
+                            name: string;
+                            playtime_forever?: number;
+                        }) => ({
+                            steam_app_id: String(g.appid),
+                            game_title: g.name,
+                            playtime_forever_minutes: g.playtime_forever || 0,
+                            cover_url: `https://steamcdn-a.akamaihd.net/steam/apps/${g.appid}/library_600x900_2x.jpg`
+                        })
+                    );
+                }
+                throw new Error(
+                    'No games returned by Steam. Please ensure that your Steam "Game details" are set to "Public" in Steam Privacy Settings.'
+                );
+            }
+        } catch (err) {
+            if (err instanceof Error) {
+                throw err;
+            }
+            console.warn('Steam API GetOwnedGames failed:', err);
+        }
+    }
+
+    // 2. Fallback to public Community Profile XML (works without API key for public profiles)
+    const xmlUrl = steamId
+        ? `https://steamcommunity.com/profiles/${steamId}/games?tab=all&xml=1`
+        : `https://steamcommunity.com/id/${vanity}/games?tab=all&xml=1`;
+
+    const response = await fetch(xmlUrl, {
+        headers: {
+            'User-Agent':
+                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+        }
+    });
+
+    if (!response.ok) {
+        throw new Error(
+            `Failed to access Steam profile (${response.status}). Ensure the profile URL is correct.`
+        );
+    }
+
+    const xmlText = await response.text();
+
+    if (xmlText.includes('<error>') || xmlText.includes('private')) {
+        throw new Error(
+            'The Steam profile or its game details are set to Private. Please set "Game details" to "Public" in Steam Privacy Settings and try again.'
+        );
+    }
+
+    const games: SteamImportedGame[] = [];
+    const gameBlockRegex = /<game>([\s\S]*?)<\/game>/gi;
+    let match: RegExpExecArray | null;
+
+    while ((match = gameBlockRegex.exec(xmlText)) !== null) {
+        const block = match[1];
+        const appIdMatch = block.match(/<appID>(\d+)<\/appID>/i);
+        const nameMatch = block.match(
+            /<name>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/name>/i
+        );
+        const hoursMatch = block.match(
+            /<hoursOnRecord>([\d.,]+)<\/hoursOnRecord>/i
+        );
+
+        if (appIdMatch && nameMatch) {
+            const appId = appIdMatch[1];
+            const title = nameMatch[1].trim();
+            const hours = hoursMatch
+                ? parseFloat(hoursMatch[1].replace(',', ''))
+                : 0;
+
+            games.push({
+                steam_app_id: appId,
+                game_title: title,
+                playtime_forever_minutes: Math.round(hours * 60),
+                cover_url: `https://steamcdn-a.akamaihd.net/steam/apps/${appId}/library_600x900_2x.jpg`
+            });
+        }
+    }
+
+    if (games.length === 0 && !xmlText.includes('<games>')) {
+        throw new Error(
+            'No games found. Please check that your Steam game details are set to Public.'
+        );
+    }
+
+    return games;
+};
+
 // MAIN HANDLER
 serve(async (req) => {
     // 1. Handle CORS preflight requests
@@ -282,7 +457,65 @@ serve(async (req) => {
 
     try {
         // 2. Parse request body
-        const { action, query, title, igdbGameId } = await req.json();
+        const { action, query, title, igdbGameId, steamIdentifier } =
+            await req.json();
+
+        if (action === 'steam-import') {
+            if (!steamIdentifier) {
+                return new Response(
+                    JSON.stringify({
+                        error: 'Missing Steam ID or profile URL'
+                    }),
+                    {
+                        headers: {
+                            ...corsHeaders,
+                            'Content-Type': 'application/json'
+                        },
+                        status: 400
+                    }
+                );
+            }
+
+            const { steamId, vanity } = await resolveSteamIdentifier(
+                steamIdentifier,
+                STEAM_API_KEY
+            );
+            if (!steamId && !vanity) {
+                return new Response(
+                    JSON.stringify({
+                        error: 'Could not resolve Steam ID or profile URL'
+                    }),
+                    {
+                        headers: {
+                            ...corsHeaders,
+                            'Content-Type': 'application/json'
+                        },
+                        status: 400
+                    }
+                );
+            }
+
+            const games = await fetchSteamGamesList(
+                steamId,
+                vanity,
+                STEAM_API_KEY
+            );
+
+            return new Response(
+                JSON.stringify({
+                    data: games,
+                    steamId: steamId || vanity,
+                    total: games.length
+                }),
+                {
+                    headers: {
+                        ...corsHeaders,
+                        'Content-Type': 'application/json'
+                    },
+                    status: 200
+                }
+            );
+        }
 
         if (action === 'search') {
             if (!query) {

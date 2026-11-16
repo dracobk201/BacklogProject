@@ -146,6 +146,50 @@ export const addGameToBacklog = async (
 };
 
 /**
+ * Adds multiple games to the authenticated user's backlog in batches.
+ * Inserts in chunks of 50 to maintain stability and prevent payload size limits.
+ *
+ * @param games - List of games to add without user_id or id
+ * @returns Array of inserted BacklogItem records
+ */
+export const addGamesBatch = async (
+    games: Omit<BacklogItem, 'id' | 'user_id'>[]
+): Promise<BacklogItem[]> => {
+    if (games.length === 0) return [];
+
+    const {
+        data: { user },
+        error: userError
+    } = await supabase.auth.getUser();
+    if (userError || !user) throw new Error('User not authenticated');
+
+    const insertedItems: BacklogItem[] = [];
+    const chunkSize = 50;
+
+    for (let i = 0; i < games.length; i += chunkSize) {
+        const chunk = games.slice(i, i + chunkSize).map((game) => ({
+            ...game,
+            user_id: user.id
+        }));
+
+        const { data, error } = await supabase
+            .from('backlog')
+            .insert(chunk)
+            .select();
+
+        if (error) {
+            throw new Error(error.message);
+        }
+
+        if (data) {
+            insertedItems.push(...(data as BacklogItem[]));
+        }
+    }
+
+    return insertedItems;
+};
+
+/**
  * Updates the status and/or notes of a specific game in the backlog.
  */
 export const updateGameStatus = async (

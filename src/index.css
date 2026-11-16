@@ -1,9 +1,9 @@
 @import url('https://fonts.googleapis.com/css2?family=Roboto&display=swap');
 @import url('https://fonts.googleapis.com/css2?family=Faustina:ital,wght@0,300..800;1,300..800&family=Montserrat:ital,wght@0,100..900;1,100..900&display=swap');
-@import "tailwindcss";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
-@import "@fontsource-variable/inter";
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+@import '@fontsource-variable/inter';
 
 @custom-variant dark (&:is(.dark *));
 
@@ -120,21 +120,23 @@
 }
 
 @layer base {
-  * {
-    @apply border-border outline-ring/50;
-    -webkit-tap-highlight-color: transparent;
-  }
-  body {
-    @apply bg-background text-foreground;
-    user-select: none;
-    -webkit-user-select: none;
-    overscroll-behavior-y: none;
-  }
-  input, textarea, [contenteditable="true"] {
-    user-select: text;
-    -webkit-user-select: text;
-  }
-  html {
-    @apply font-sans;
-  }
+    * {
+        @apply border-border outline-ring/50;
+        -webkit-tap-highlight-color: transparent;
+    }
+    body {
+        @apply bg-background text-foreground;
+        user-select: none;
+        -webkit-user-select: none;
+        overscroll-behavior-y: none;
+    }
+    input,
+    textarea,
+    [contenteditable='true'] {
+        user-select: text;
+        -webkit-user-select: text;
+    }
+    html {
+        @apply font-sans;
+    }
 }

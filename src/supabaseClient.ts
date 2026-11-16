@@ -28,7 +28,9 @@ const capacitorStorageAdapter = {
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     auth: {
-        storage: Capacitor.isNativePlatform() ? capacitorStorageAdapter : localStorage,
+        storage: Capacitor.isNativePlatform()
+            ? capacitorStorageAdapter
+            : localStorage,
         autoRefreshToken: true,
         persistSession: true,
         detectSessionInUrl: true

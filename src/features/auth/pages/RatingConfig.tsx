@@ -53,18 +53,38 @@ const RatingConfigForm: React.FC<RatingConfigFormProps> = ({
     const { t } = useTranslation();
     const queryClient = useQueryClient();
 
-    const [weightsForm, setWeightsForm] = useState<Partial<UserScoringWeights>>(() => ({
-        weight_excitement: initialWeights?.weight_excitement ?? defaultWeights.weight_excitement,
-        weight_dropped: initialWeights?.weight_dropped ?? defaultWeights.weight_dropped,
-        weight_beated_before: initialWeights?.weight_beated_before ?? defaultWeights.weight_beated_before,
-        weight_recommended: initialWeights?.weight_recommended ?? defaultWeights.weight_recommended,
-        weight_release_year: initialWeights?.weight_release_year ?? defaultWeights.weight_release_year,
-        weight_rating: initialWeights?.weight_rating ?? defaultWeights.weight_rating,
-        weight_steam_rating: initialWeights?.weight_steam_rating ?? defaultWeights.weight_steam_rating,
-        weight_length_hours: initialWeights?.weight_length_hours ?? defaultWeights.weight_length_hours,
-        weight_game_type: initialWeights?.weight_game_type ?? defaultWeights.weight_game_type,
-        weight_platform: initialWeights?.weight_platform ?? defaultWeights.weight_platform
-    }));
+    const [weightsForm, setWeightsForm] = useState<Partial<UserScoringWeights>>(
+        () => ({
+            weight_excitement:
+                initialWeights?.weight_excitement ??
+                defaultWeights.weight_excitement,
+            weight_dropped:
+                initialWeights?.weight_dropped ?? defaultWeights.weight_dropped,
+            weight_beated_before:
+                initialWeights?.weight_beated_before ??
+                defaultWeights.weight_beated_before,
+            weight_recommended:
+                initialWeights?.weight_recommended ??
+                defaultWeights.weight_recommended,
+            weight_release_year:
+                initialWeights?.weight_release_year ??
+                defaultWeights.weight_release_year,
+            weight_rating:
+                initialWeights?.weight_rating ?? defaultWeights.weight_rating,
+            weight_steam_rating:
+                initialWeights?.weight_steam_rating ??
+                defaultWeights.weight_steam_rating,
+            weight_length_hours:
+                initialWeights?.weight_length_hours ??
+                defaultWeights.weight_length_hours,
+            weight_game_type:
+                initialWeights?.weight_game_type ??
+                defaultWeights.weight_game_type,
+            weight_platform:
+                initialWeights?.weight_platform ??
+                defaultWeights.weight_platform
+        })
+    );
 
     const mutation = useMutation({
         mutationFn: updateUserScoringWeights,
@@ -96,7 +116,10 @@ const RatingConfigForm: React.FC<RatingConfigFormProps> = ({
     };
 
     return (
-        <form onSubmit={handleSave} className={`space-y-6 max-w-3xl mx-auto py-2 ${className}`}>
+        <form
+            onSubmit={handleSave}
+            className={`space-y-6 max-w-3xl mx-auto py-2 ${className}`}
+        >
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
@@ -145,44 +168,60 @@ const RatingConfigForm: React.FC<RatingConfigFormProps> = ({
                         <WeightSlider
                             label={t('ratingConfig.excitement')}
                             value={weightsForm.weight_excitement ?? 50}
-                            onChange={(val) => updateField('weight_excitement', val)}
+                            onChange={(val) =>
+                                updateField('weight_excitement', val)
+                            }
                         />
                         <WeightSlider
                             label={t('ratingConfig.dropped')}
                             value={weightsForm.weight_dropped ?? 50}
-                            onChange={(val) => updateField('weight_dropped', val)}
+                            onChange={(val) =>
+                                updateField('weight_dropped', val)
+                            }
                         />
                         <WeightSlider
                             label={t('ratingConfig.beatenBefore')}
                             value={weightsForm.weight_beated_before ?? 50}
-                            onChange={(val) => updateField('weight_beated_before', val)}
+                            onChange={(val) =>
+                                updateField('weight_beated_before', val)
+                            }
                         />
                         <WeightSlider
                             label={t('ratingConfig.recommended')}
                             value={weightsForm.weight_recommended ?? 50}
-                            onChange={(val) => updateField('weight_recommended', val)}
+                            onChange={(val) =>
+                                updateField('weight_recommended', val)
+                            }
                         />
                         <WeightSlider
                             label={t('ratingConfig.releaseYear')}
                             tooltip={t('ratingConfig.releaseYearInfo')}
                             value={weightsForm.weight_release_year ?? 50}
-                            onChange={(val) => updateField('weight_release_year', val)}
+                            onChange={(val) =>
+                                updateField('weight_release_year', val)
+                            }
                         />
                         <WeightSlider
                             label={t('ratingConfig.ratingOpencritic')}
                             value={weightsForm.weight_rating ?? 50}
-                            onChange={(val) => updateField('weight_rating', val)}
+                            onChange={(val) =>
+                                updateField('weight_rating', val)
+                            }
                         />
                         <WeightSlider
                             label={t('ratingConfig.steamRating')}
                             value={weightsForm.weight_steam_rating ?? 50}
-                            onChange={(val) => updateField('weight_steam_rating', val)}
+                            onChange={(val) =>
+                                updateField('weight_steam_rating', val)
+                            }
                         />
                         <WeightSlider
                             label={t('ratingConfig.lengthHours')}
                             tooltip={t('ratingConfig.lengthHoursInfo')}
                             value={weightsForm.weight_length_hours ?? 50}
-                            onChange={(val) => updateField('weight_length_hours', val)}
+                            onChange={(val) =>
+                                updateField('weight_length_hours', val)
+                            }
                         />
                     </CardContent>
                 </Card>
@@ -200,7 +239,9 @@ const RatingConfigForm: React.FC<RatingConfigFormProps> = ({
                     <CardContent className="pt-2">
                         <GameTypeTriangleSlider
                             value={weightsForm.weight_game_type}
-                            onChange={(val) => updateField('weight_game_type', val)}
+                            onChange={(val) =>
+                                updateField('weight_game_type', val)
+                            }
                         />
                     </CardContent>
                 </Card>
@@ -218,7 +259,9 @@ const RatingConfigForm: React.FC<RatingConfigFormProps> = ({
                     <CardContent>
                         <PlatformWeightsTree
                             value={weightsForm.weight_platform}
-                            onChange={(val) => updateField('weight_platform', val)}
+                            onChange={(val) =>
+                                updateField('weight_platform', val)
+                            }
                         />
                     </CardContent>
                 </Card>
@@ -253,7 +296,10 @@ const RatingConfig: React.FC<RatingConfigProps> = ({ className = '' }) => {
         return (
             <div className="space-y-4 max-w-3xl mx-auto py-4">
                 {Array.from({ length: 6 }).map((_, i) => (
-                    <div key={i} className="h-16 rounded-xl bg-muted/60 animate-pulse" />
+                    <div
+                        key={i}
+                        className="h-16 rounded-xl bg-muted/60 animate-pulse"
+                    />
                 ))}
             </div>
         );

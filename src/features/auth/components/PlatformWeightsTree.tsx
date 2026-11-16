@@ -18,7 +18,9 @@ export const PlatformWeightsTree: React.FC<PlatformWeightsTreeProps> = ({
     onChange
 }) => {
     // Keep track of which company sections are expanded
-    const [expandedCompanies, setExpandedCompanies] = useState<Record<string, boolean>>({
+    const [expandedCompanies, setExpandedCompanies] = useState<
+        Record<string, boolean>
+    >({
         PC: true,
         Sony: true,
         Nintendo: true,
@@ -75,7 +77,8 @@ export const PlatformWeightsTree: React.FC<PlatformWeightsTreeProps> = ({
                         {isExpanded && (
                             <div className="p-3 space-y-3 border-t border-border/50 bg-background/50">
                                 {companyGroup.consoles.map((consoleItem) => {
-                                    const nodeValue = value[consoleItem.id] ?? 50;
+                                    const nodeValue =
+                                        value[consoleItem.id] ?? 50;
 
                                     return (
                                         <div
@@ -98,8 +101,19 @@ export const PlatformWeightsTree: React.FC<PlatformWeightsTreeProps> = ({
                                                     step={1}
                                                     value={nodeValue}
                                                     onValueChange={(val) => {
-                                                        const num = typeof val === 'number' ? val : (Array.isArray(val) ? val[0] : 50);
-                                                        handleValueChange(consoleItem.id, num);
+                                                        const num =
+                                                            typeof val ===
+                                                            'number'
+                                                                ? val
+                                                                : Array.isArray(
+                                                                        val
+                                                                    )
+                                                                  ? val[0]
+                                                                  : 50;
+                                                        handleValueChange(
+                                                            consoleItem.id,
+                                                            num
+                                                        );
                                                     }}
                                                     className="flex-1 touch-manipulation cursor-pointer"
                                                 />

@@ -10,6 +10,9 @@ const config: CapacitorConfig = {
     },
     backgroundColor: '#09090b',
     plugins: {
+        CapacitorHttp: {
+            enabled: true
+        },
         Keyboard: {
             resize: KeyboardResize.Body,
             style: KeyboardStyle.Dark,

@@ -90,8 +90,14 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ className = '' }) => {
             if (rpcError) {
                 await Promise.allSettled([
                     supabase.from('backlog').delete().eq('user_id', user.id),
-                    supabase.from('user_scoring_weights').delete().eq('user_id', user.id),
-                    supabase.from('user_preferences').delete().eq('user_id', user.id)
+                    supabase
+                        .from('user_scoring_weights')
+                        .delete()
+                        .eq('user_id', user.id),
+                    supabase
+                        .from('user_preferences')
+                        .delete()
+                        .eq('user_id', user.id)
                 ]);
             }
 
@@ -125,11 +131,15 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ className = '' }) => {
             <Card className="border-border">
                 <CardHeader className="flex flex-row items-center space-x-4 pb-4">
                     <div className="w-14 h-14 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xl border border-primary/20 shadow-sm shrink-0">
-                        {user?.email?.charAt(0).toUpperCase() || <User className="w-6 h-6" />}
+                        {user?.email?.charAt(0).toUpperCase() || (
+                            <User className="w-6 h-6" />
+                        )}
                     </div>
                     <div className="space-y-1">
                         <CardTitle className="text-lg">
-                            {user?.user_metadata?.full_name || user?.email?.split('@')[0] || t('appLayout.user')}
+                            {user?.user_metadata?.full_name ||
+                                user?.email?.split('@')[0] ||
+                                t('appLayout.user')}
                         </CardTitle>
                         <CardDescription className="text-xs">
                             {user?.email}
@@ -148,7 +158,9 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ className = '' }) => {
                                 <Calendar className="w-3.5 h-3.5" />
                                 <span>
                                     {t('profile.memberSince')}:{' '}
-                                    {new Date(user.created_at).toLocaleDateString()}
+                                    {new Date(
+                                        user.created_at
+                                    ).toLocaleDateString()}
                                 </span>
                             </div>
                         )}
@@ -204,7 +216,9 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ className = '' }) => {
                                 }}
                             >
                                 <SelectTrigger className="min-h-11 sm:min-h-[38px] w-full">
-                                    <SelectValue placeholder={t('settings.language')} />
+                                    <SelectValue
+                                        placeholder={t('settings.language')}
+                                    />
                                 </SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value="en">
@@ -232,7 +246,10 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ className = '' }) => {
                                 ) : (
                                     <Sun className="w-4 h-4 text-muted-foreground" />
                                 )}
-                                <Label htmlFor="profile-dark-mode" className="text-sm font-medium">
+                                <Label
+                                    htmlFor="profile-dark-mode"
+                                    className="text-sm font-medium"
+                                >
                                     {theme === 'dark'
                                         ? t('settings.darkMode')
                                         : t('settings.lightMode')}

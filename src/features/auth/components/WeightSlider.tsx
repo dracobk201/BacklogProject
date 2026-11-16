@@ -34,7 +34,10 @@ export const WeightSlider: React.FC<WeightSliderProps> = ({
                         {label}
                     </Label>
                     {tooltip && (
-                        <span title={tooltip} className="text-muted-foreground hover:text-foreground cursor-help">
+                        <span
+                            title={tooltip}
+                            className="text-muted-foreground hover:text-foreground cursor-help"
+                        >
                             <Info className="w-3.5 h-3.5" />
                         </span>
                     )}
@@ -51,7 +54,12 @@ export const WeightSlider: React.FC<WeightSliderProps> = ({
                     step={step}
                     value={value}
                     onValueChange={(val) => {
-                        const num = typeof val === 'number' ? val : (Array.isArray(val) ? val[0] : 50);
+                        const num =
+                            typeof val === 'number'
+                                ? val
+                                : Array.isArray(val)
+                                  ? val[0]
+                                  : 50;
                         onChange(num);
                     }}
                     className="touch-manipulation cursor-pointer"
