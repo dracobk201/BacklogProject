@@ -47,7 +47,8 @@ const BottomNav: React.FC<BottomNavProps> = ({ className = '' }) => {
             isActive: (pathname) =>
                 pathname.startsWith('/games') &&
                 !pathname.startsWith('/games/add-game') &&
-                !pathname.startsWith('/games/rating-config')
+                !pathname.startsWith('/games/rating-config') &&
+                !pathname.startsWith('/games/import')
         },
         {
             key: 'add-game',
@@ -115,4 +116,3 @@ const BottomNav: React.FC<BottomNavProps> = ({ className = '' }) => {
 };
 
 export default BottomNav;
-

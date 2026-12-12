@@ -12,7 +12,16 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Clock, Star, Edit, Calendar, Gamepad2, Info } from 'lucide-react';
+import {
+    Clock,
+    Star,
+    Edit,
+    Calendar,
+    Gamepad2,
+    Info,
+    AlertTriangle
+} from 'lucide-react';
+import { checkGameNeedsReview } from '../../../utils/gameReview';
 
 export interface GameDetailsModalProps {
     game: BacklogItem | null;
@@ -35,6 +44,8 @@ const GameDetailsModal: React.FC<GameDetailsModalProps> = ({
 
     if (!game) return null;
 
+    const reviewStatus = checkGameNeedsReview(game);
+
     const findConsoleById = (id: string | null) => {
         if (id == null) return t('games.unknownPlatform');
         for (const company of platformsData) {
@@ -50,19 +61,28 @@ const GameDetailsModal: React.FC<GameDetailsModalProps> = ({
         switch (status?.toLowerCase()) {
             case 'playing':
                 return (
-                    <Badge variant="default" className="bg-primary text-primary-foreground">
+                    <Badge
+                        variant="default"
+                        className="bg-primary text-primary-foreground"
+                    >
                         {t('addGame.statusPlaying')}
                     </Badge>
                 );
             case 'completed':
                 return (
-                    <Badge variant="secondary" className="bg-green-500/15 text-green-600 dark:text-green-400 border-green-500/20">
+                    <Badge
+                        variant="secondary"
+                        className="bg-green-500/15 text-green-600 dark:text-green-400 border-green-500/20"
+                    >
                         {t('addGame.statusCompleted')}
                     </Badge>
                 );
             case 'dropped':
                 return (
-                    <Badge variant="destructive" className="bg-destructive/15 text-destructive border-destructive/20">
+                    <Badge
+                        variant="destructive"
+                        className="bg-destructive/15 text-destructive border-destructive/20"
+                    >
                         {t('addGame.statusDropped')}
                     </Badge>
                 );
@@ -93,6 +113,21 @@ const GameDetailsModal: React.FC<GameDetailsModalProps> = ({
                         )}
                     </DialogDescription>
                 </DialogHeader>
+
+                {/* Needs Review Alert Banner */}
+                {reviewStatus.needsReview && (
+                    <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3 flex items-start space-x-2.5 text-xs text-foreground my-1">
+                        <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                        <div className="flex-1 space-y-0.5">
+                            <p className="font-semibold text-amber-600 dark:text-amber-400">
+                                {t('games.modal.reviewBannerTitle')}
+                            </p>
+                            <p className="text-muted-foreground leading-relaxed">
+                                {t('games.modal.reviewBannerDesc')}
+                            </p>
+                        </div>
+                    </div>
+                )}
 
                 <div className="space-y-4 py-2">
                     {/* Cover + Core metadata */}
@@ -131,7 +166,9 @@ const GameDetailsModal: React.FC<GameDetailsModalProps> = ({
                                 </span>
                                 <span className="font-medium flex items-center">
                                     <Clock className="w-3.5 h-3.5 mr-1 text-muted-foreground" />
-                                    {game.length_hours ? `${game.length_hours}h` : 'N/A'}
+                                    {game.length_hours
+                                        ? `${game.length_hours}h`
+                                        : 'N/A'}
                                 </span>
                             </div>
 
@@ -155,12 +192,18 @@ const GameDetailsModal: React.FC<GameDetailsModalProps> = ({
                             </Badge>
                         )}
                         {game.beaten_before && (
-                            <Badge variant="secondary" className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-xs">
+                            <Badge
+                                variant="secondary"
+                                className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-xs"
+                            >
                                 {t('addGame.beatenBefore')}
                             </Badge>
                         )}
                         {game.recommended && (
-                            <Badge variant="secondary" className="bg-blue-500/15 text-blue-600 dark:text-blue-400 text-xs">
+                            <Badge
+                                variant="secondary"
+                                className="bg-blue-500/15 text-blue-600 dark:text-blue-400 text-xs"
+                            >
                                 {t('addGame.recommended')}
                             </Badge>
                         )}

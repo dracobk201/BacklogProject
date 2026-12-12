@@ -3,13 +3,7 @@ import { useParams, useNavigate } from '@tanstack/react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
-import {
-    Gamepad2,
-    Star,
-    Save,
-    Trash2,
-    ArrowLeft
-} from 'lucide-react';
+import { Gamepad2, Star, Save, Trash2, ArrowLeft } from 'lucide-react';
 import { platformsData } from '../../../data/platforms';
 import {
     getGameById,
@@ -18,17 +12,9 @@ import {
 } from '../../../services/backlogService';
 import { hapticNotification, hapticSelection } from '../../../utils/haptics';
 import { NotificationType } from '@capacitor/haptics';
-import type {
-    GameStatus,
-    GameType
-} from '../../../types/addGame.types';
+import type { GameStatus, GameType } from '../../../types/addGame.types';
 import type { BacklogItem } from '../../../types/database.types';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle
-} from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -77,10 +63,16 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
     const [titleInput, setTitleInput] = useState(game.game_title || '');
     const [coverImageUrl, setCoverImageUrl] = useState(game.cover_url || '');
     const [platform, setPlatform] = useState<string>(game.platform || '');
-    const [releaseYear, setReleaseYear] = useState<number | ''>(game.release_year ?? '');
+    const [releaseYear, setReleaseYear] = useState<number | ''>(
+        game.release_year ?? ''
+    );
     const [rating, setRating] = useState<number | ''>(game.rating ?? '');
-    const [steamRating, setSteamRating] = useState<number | ''>(game.steam_rating ?? '');
-    const [lengthHours, setLengthHours] = useState<number | ''>(game.length_hours ?? '');
+    const [steamRating, setSteamRating] = useState<number | ''>(
+        game.steam_rating ?? ''
+    );
+    const [lengthHours, setLengthHours] = useState<number | ''>(
+        game.length_hours ?? ''
+    );
     const [gameType, setGameType] = useState<string>(game.game_type || 'Indie');
     const [status, setStatus] = useState<string>(game.status || 'pending');
     const [startDate, setStartDate] = useState<string>(
@@ -144,7 +136,9 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
             game_type: (gameType as GameType) || null,
             status: (status as GameStatus) || 'pending',
             start_date: startDate ? new Date(startDate).toISOString() : null,
-            completion_date: completionDate ? new Date(completionDate).toISOString() : null,
+            completion_date: completionDate
+                ? new Date(completionDate).toISOString()
+                : null,
             excitement,
             dropped,
             beaten_before: beatenBefore,
@@ -156,7 +150,10 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
     };
 
     return (
-        <form onSubmit={handleSubmit} className={`space-y-6 max-w-2xl mx-auto py-2 pb-12 ${className}`}>
+        <form
+            onSubmit={handleSubmit}
+            className={`space-y-6 max-w-2xl mx-auto py-2 pb-12 ${className}`}
+        >
             <div className="flex items-center justify-between gap-4">
                 <div className="flex items-center space-x-3">
                     <Button
@@ -184,7 +181,9 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                     className="text-destructive hover:bg-destructive/10 border-border h-10 min-h-11"
                 >
                     <Trash2 className="w-4 h-4 sm:mr-1.5" />
-                    <span className="hidden sm:inline">{t('common.delete')}</span>
+                    <span className="hidden sm:inline">
+                        {t('common.delete')}
+                    </span>
                 </Button>
             </div>
 
@@ -199,7 +198,10 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                 <CardContent className="space-y-4">
                     {/* Game Title */}
                     <div className="space-y-1.5">
-                        <Label htmlFor="game-name" className="text-xs font-semibold">
+                        <Label
+                            htmlFor="game-name"
+                            className="text-xs font-semibold"
+                        >
                             {t('addGame.gameName')} *
                         </Label>
                         <Input
@@ -224,13 +226,18 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                             </div>
                         )}
                         <div className="flex-1 space-y-1.5 min-w-0">
-                            <Label htmlFor="cover-url" className="text-xs font-medium">
+                            <Label
+                                htmlFor="cover-url"
+                                className="text-xs font-medium"
+                            >
                                 {t('editGame.coverUrl')}
                             </Label>
                             <Input
                                 id="cover-url"
                                 value={coverImageUrl}
-                                onChange={(e) => setCoverImageUrl(e.target.value)}
+                                onChange={(e) =>
+                                    setCoverImageUrl(e.target.value)
+                                }
                                 placeholder="https://..."
                                 className="min-h-10 text-xs"
                             />
@@ -249,7 +256,9 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                             }}
                         >
                             <SelectTrigger className="min-h-11">
-                                <SelectValue placeholder={t('addGame.platformRequired')} />
+                                <SelectValue
+                                    placeholder={t('addGame.platformRequired')}
+                                />
                             </SelectTrigger>
                             <SelectContent className="max-h-72">
                                 {platformsData.map((company) => (
@@ -278,7 +287,11 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                                 type="number"
                                 value={releaseYear}
                                 onChange={(e) =>
-                                    setReleaseYear(e.target.value ? parseInt(e.target.value, 10) : '')
+                                    setReleaseYear(
+                                        e.target.value
+                                            ? parseInt(e.target.value, 10)
+                                            : ''
+                                    )
                                 }
                                 className="min-h-11"
                             />
@@ -292,7 +305,11 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                                 type="number"
                                 value={lengthHours}
                                 onChange={(e) =>
-                                    setLengthHours(e.target.value ? parseFloat(e.target.value) : '')
+                                    setLengthHours(
+                                        e.target.value
+                                            ? parseFloat(e.target.value)
+                                            : ''
+                                    )
                                 }
                                 className="min-h-11"
                             />
@@ -306,7 +323,11 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                                 type="number"
                                 value={rating}
                                 onChange={(e) =>
-                                    setRating(e.target.value ? parseFloat(e.target.value) : '')
+                                    setRating(
+                                        e.target.value
+                                            ? parseFloat(e.target.value)
+                                            : ''
+                                    )
                                 }
                                 className="min-h-11"
                             />
@@ -320,7 +341,11 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                                 type="number"
                                 value={steamRating}
                                 onChange={(e) =>
-                                    setSteamRating(e.target.value ? parseFloat(e.target.value) : '')
+                                    setSteamRating(
+                                        e.target.value
+                                            ? parseFloat(e.target.value)
+                                            : ''
+                                    )
                                 }
                                 className="min-h-11"
                             />
@@ -364,10 +389,18 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="pending">{t('addGame.statusPending')}</SelectItem>
-                                    <SelectItem value="playing">{t('addGame.statusPlaying')}</SelectItem>
-                                    <SelectItem value="completed">{t('addGame.statusCompleted')}</SelectItem>
-                                    <SelectItem value="dropped">{t('addGame.statusDropped')}</SelectItem>
+                                    <SelectItem value="pending">
+                                        {t('addGame.statusPending')}
+                                    </SelectItem>
+                                    <SelectItem value="playing">
+                                        {t('addGame.statusPlaying')}
+                                    </SelectItem>
+                                    <SelectItem value="completed">
+                                        {t('addGame.statusCompleted')}
+                                    </SelectItem>
+                                    <SelectItem value="dropped">
+                                        {t('addGame.statusDropped')}
+                                    </SelectItem>
                                 </SelectContent>
                             </Select>
                         </div>
@@ -394,7 +427,9 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                             <Input
                                 type="date"
                                 value={completionDate}
-                                onChange={(e) => setCompletionDate(e.target.value)}
+                                onChange={(e) =>
+                                    setCompletionDate(e.target.value)
+                                }
                                 className="min-h-11"
                             />
                         </div>
@@ -432,7 +467,10 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                     {/* Boolean Flags Switches */}
                     <div className="space-y-3 pt-2 border-t border-border">
                         <div className="flex items-center justify-between">
-                            <Label htmlFor="switch-dropped-edit" className="text-xs sm:text-sm font-medium cursor-pointer">
+                            <Label
+                                htmlFor="switch-dropped-edit"
+                                className="text-xs sm:text-sm font-medium cursor-pointer"
+                            >
                                 {t('addGame.dropped')}
                             </Label>
                             <Switch
@@ -443,7 +481,10 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                         </div>
 
                         <div className="flex items-center justify-between">
-                            <Label htmlFor="switch-beaten-edit" className="text-xs sm:text-sm font-medium cursor-pointer">
+                            <Label
+                                htmlFor="switch-beaten-edit"
+                                className="text-xs sm:text-sm font-medium cursor-pointer"
+                            >
                                 {t('addGame.beatenBefore')}
                             </Label>
                             <Switch
@@ -454,7 +495,10 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                         </div>
 
                         <div className="flex items-center justify-between">
-                            <Label htmlFor="switch-recommended-edit" className="text-xs sm:text-sm font-medium cursor-pointer">
+                            <Label
+                                htmlFor="switch-recommended-edit"
+                                className="text-xs sm:text-sm font-medium cursor-pointer"
+                            >
                                 {t('addGame.recommended')}
                             </Label>
                             <Switch
@@ -467,7 +511,10 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
 
                     {/* Notes Field */}
                     <div className="space-y-1.5 pt-2 border-t border-border">
-                        <Label htmlFor="game-notes-edit" className="text-xs font-semibold">
+                        <Label
+                            htmlFor="game-notes-edit"
+                            className="text-xs font-semibold"
+                        >
                             {t('addGame.notes')}
                         </Label>
                         <textarea

@@ -11,12 +11,7 @@ import { authQueryOptions } from '../hooks/useAuth';
 import { useTranslation } from 'react-i18next';
 import { useSettingsStore } from '../../../stores/settingsStore';
 import { hapticNotification } from '@/utils/haptics';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle
-} from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Gamepad2 } from 'lucide-react';
 
 export interface LoginPageProps {
@@ -46,7 +41,10 @@ const LoginPage: React.FC<LoginPageProps> = ({ className = '' }) => {
         const {
             data: { subscription }
         } = supabase.auth.onAuthStateChange(async (event, session) => {
-            if (session && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
+            if (
+                session &&
+                (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')
+            ) {
                 queryClient.setQueryData(authQueryOptions.queryKey, session);
                 hapticNotification(NotificationType.Success);
                 navigate({ to: '/' });
@@ -89,7 +87,8 @@ const LoginPage: React.FC<LoginPageProps> = ({ className = '' }) => {
                                         colors: {
                                             brand: 'var(--primary)',
                                             brandAccent: 'var(--primary)',
-                                            brandButtonText: 'var(--primary-foreground)'
+                                            brandButtonText:
+                                                'var(--primary-foreground)'
                                         },
                                         radii: {
                                             borderRadiusButton: '0.5rem',

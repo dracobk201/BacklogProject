@@ -52,7 +52,12 @@ export const GameTypeWeightsTree: React.FC<GameTypeWeightsTreeProps> = ({
                                 step={1}
                                 value={nodeValue}
                                 onValueChange={(val) => {
-                                    const num = typeof val === 'number' ? val : (Array.isArray(val) ? val[0] : 50);
+                                    const num =
+                                        typeof val === 'number'
+                                            ? val
+                                            : Array.isArray(val)
+                                              ? val[0]
+                                              : 50;
                                     handleValueChange(type, num);
                                 }}
                                 className="flex-1 touch-manipulation cursor-pointer"

@@ -6,7 +6,9 @@ import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
  *
  * @param style - The impact style (Light, Medium, Heavy)
  */
-export const hapticImpact = async (style: ImpactStyle = ImpactStyle.Light): Promise<void> => {
+export const hapticImpact = async (
+    style: ImpactStyle = ImpactStyle.Light
+): Promise<void> => {
     if (Capacitor.isNativePlatform()) {
         try {
             await Haptics.impact({ style });
@@ -45,4 +47,3 @@ export const hapticSelection = async (): Promise<void> => {
         }
     }
 };
-

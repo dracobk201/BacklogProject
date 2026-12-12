@@ -3,7 +3,14 @@ import { useNavigate } from '@tanstack/react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
-import { Plus, Edit, Trash2, Gamepad2 } from 'lucide-react';
+import {
+    Plus,
+    Edit,
+    Trash2,
+    Gamepad2,
+    AlertTriangle,
+    Download
+} from 'lucide-react';
 import {
     getBacklog,
     getUserScoringWeights,
@@ -12,6 +19,7 @@ import {
 import type { BacklogItem } from '../../../types/database.types';
 import { platformsData } from '../../../data/platforms';
 import { calculateCustomPriority } from '../../../utils/priorityCalculator';
+import { checkGameNeedsReview } from '../../../utils/gameReview';
 import GameDetailsModal from '../components/GameDetailsModal';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -45,6 +53,7 @@ const GamesPage: React.FC<GamesPageProps> = ({ className = '' }) => {
     const [isDetailsOpen, setIsDetailsOpen] = useState(false);
     const [gameToDelete, setGameToDelete] = useState<BacklogItem | null>(null);
     const [showCompleted, setShowCompleted] = useState(false);
+    const [showOnlyNeedsReview, setShowOnlyNeedsReview] = useState(false);
 
     const { data: gamesFromBacklog = [], isLoading: loading } = useQuery({
         queryKey: ['backlog'],
@@ -56,11 +65,27 @@ const GamesPage: React.FC<GamesPageProps> = ({ className = '' }) => {
         queryFn: getUserScoringWeights
     });
 
+    const needsReviewCount = useMemo(() => {
+        return gamesFromBacklog.filter(
+            (g) => checkGameNeedsReview(g).needsReview
+        ).length;
+    }, [gamesFromBacklog]);
+
     const processedGames = useMemo(() => {
         let result = [...gamesFromBacklog];
 
         if (!showCompleted) {
-            result = result.filter((game) => !game.completion_date);
+            result = result.filter(
+                (game) =>
+                    !game.completion_date &&
+                    game.status?.toLowerCase() !== 'completed'
+            );
+        }
+
+        if (showOnlyNeedsReview) {
+            result = result.filter(
+                (game) => checkGameNeedsReview(game).needsReview
+            );
         }
 
         // Sort by priority (highest to lowest)
@@ -73,7 +98,7 @@ const GamesPage: React.FC<GamesPageProps> = ({ className = '' }) => {
         }
 
         return result;
-    }, [gamesFromBacklog, weights, showCompleted]);
+    }, [gamesFromBacklog, weights, showCompleted, showOnlyNeedsReview]);
 
     const unknownGameURL =
         'https://www.igdb.com/assets/no_cover_show-ef1e36c00e101c2fb23d15bb80edd9667bbf604a12fc0267a66033afea320c65.png';
@@ -116,7 +141,7 @@ const GamesPage: React.FC<GamesPageProps> = ({ className = '' }) => {
     return (
         <div className={`space-y-6 ${className}`}>
             {/* Header with Title and Controls */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
                 <div>
                     <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
                         {t('appLayout.allMyGames')}
@@ -126,8 +151,32 @@ const GamesPage: React.FC<GamesPageProps> = ({ className = '' }) => {
                     </p>
                 </div>
 
-                <div className="flex items-center space-x-4 self-end sm:self-auto">
-                    <div className="flex items-center space-x-2">
+                <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 self-start lg:self-auto">
+                    {/* Filter: Needs Review */}
+                    <div className="flex items-center space-x-2 bg-muted/40 px-2.5 py-1.5 rounded-lg border border-border">
+                        <Switch
+                            id="show-needs-review"
+                            checked={showOnlyNeedsReview}
+                            onCheckedChange={setShowOnlyNeedsReview}
+                        />
+                        <Label
+                            htmlFor="show-needs-review"
+                            className="text-xs sm:text-sm cursor-pointer flex items-center space-x-1.5"
+                        >
+                            <span>{t('games.filterNeedsReview')}</span>
+                            {needsReviewCount > 0 && (
+                                <Badge
+                                    variant="outline"
+                                    className="text-[10px] px-1.5 py-0 border-amber-500/40 text-amber-500 bg-amber-500/10 font-bold"
+                                >
+                                    {needsReviewCount}
+                                </Badge>
+                            )}
+                        </Label>
+                    </div>
+
+                    {/* Filter: Completed */}
+                    <div className="flex items-center space-x-2 bg-muted/40 px-2.5 py-1.5 rounded-lg border border-border">
                         <Switch
                             id="show-completed"
                             checked={showCompleted}
@@ -140,6 +189,15 @@ const GamesPage: React.FC<GamesPageProps> = ({ className = '' }) => {
                             {t('games.showCompleted')}
                         </Label>
                     </div>
+
+                    <Button
+                        variant="outline"
+                        onClick={() => navigate({ to: '/games/import' })}
+                        className="h-10 min-h-11 text-xs sm:text-sm font-semibold active:scale-95 transition-transform"
+                    >
+                        <Download className="w-4 h-4 mr-1.5" />
+                        {t('games.importGames')}
+                    </Button>
 
                     <Button
                         onClick={() => navigate({ to: '/games/add-game' })}
@@ -157,7 +215,7 @@ const GamesPage: React.FC<GamesPageProps> = ({ className = '' }) => {
                     {Array.from({ length: 10 }).map((_, index) => (
                         <div
                             key={index}
-                            className="animate-pulse rounded-xl bg-muted/60 aspect-[2/3] border border-border"
+                            className="animate-pulse rounded-xl bg-muted/60 aspect-2/3 border border-border"
                         />
                     ))}
                 </div>
@@ -182,8 +240,12 @@ const GamesPage: React.FC<GamesPageProps> = ({ className = '' }) => {
                     {processedGames.map((game: BacklogItem) => {
                         const priorityScore =
                             !isLoadingWeights && weights
-                                ? calculateCustomPriority(game, weights).toFixed(1)
+                                ? calculateCustomPriority(
+                                      game,
+                                      weights
+                                  ).toFixed(1)
                                 : null;
+                        const reviewStatus = checkGameNeedsReview(game);
 
                         return (
                             <Card
@@ -195,7 +257,7 @@ const GamesPage: React.FC<GamesPageProps> = ({ className = '' }) => {
                                 className="group relative overflow-hidden border-border bg-card hover:border-primary/50 transition-all duration-200 cursor-pointer flex flex-col active:scale-[0.98] touch-manipulation shadow-sm"
                             >
                                 {/* Cover Image with Priority Badge Overlay */}
-                                <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted">
+                                <div className="relative aspect-3/4 w-full overflow-hidden bg-muted">
                                     <img
                                         src={game.cover_url || unknownGameURL}
                                         alt={game.game_title}
@@ -212,6 +274,23 @@ const GamesPage: React.FC<GamesPageProps> = ({ className = '' }) => {
                                                 className="bg-background/90 backdrop-blur text-foreground font-bold text-[11px] shadow-sm px-1.5 py-0.5 border-border"
                                             >
                                                 ⭐ {priorityScore}
+                                            </Badge>
+                                        </div>
+                                    )}
+
+                                    {/* Needs Review Badge */}
+                                    {reviewStatus.needsReview && (
+                                        <div className="absolute bottom-2 left-2 right-2">
+                                            <Badge
+                                                variant="outline"
+                                                className="w-full justify-center bg-background/90 backdrop-blur border-amber-500/60 text-amber-600 dark:text-amber-400 text-[10px] font-bold py-0.5 shadow-sm"
+                                            >
+                                                <AlertTriangle className="w-3 h-3 mr-1 text-amber-500 shrink-0" />
+                                                <span className="truncate">
+                                                    {t(
+                                                        'games.needsReviewBadge'
+                                                    )}
+                                                </span>
                                             </Badge>
                                         </div>
                                     )}

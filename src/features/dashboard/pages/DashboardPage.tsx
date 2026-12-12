@@ -9,7 +9,8 @@ import {
     Plus,
     Sparkles,
     ArrowRight,
-    Play
+    Play,
+    Download
 } from 'lucide-react';
 import {
     Card,
@@ -60,7 +61,10 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ className = '' }) => {
             (g) => g.status?.toLowerCase() === 'completed' || g.completion_date
         ).length;
         const pending = games.filter(
-            (g) => !g.completion_date && g.status?.toLowerCase() !== 'completed' && g.status?.toLowerCase() !== 'playing'
+            (g) =>
+                !g.completion_date &&
+                g.status?.toLowerCase() !== 'completed' &&
+                g.status?.toLowerCase() !== 'playing'
         ).length;
 
         return { total, playing, completed, pending };
@@ -186,7 +190,10 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ className = '' }) => {
 
                 <CardHeader className="p-4 sm:p-6 pb-2">
                     <div className="flex items-center space-x-2">
-                        <Badge variant="secondary" className="bg-primary/10 text-primary border-primary/20 text-xs">
+                        <Badge
+                            variant="secondary"
+                            className="bg-primary/10 text-primary border-primary/20 text-xs"
+                        >
                             <Sparkles className="w-3 h-3 mr-1" />
                             {t('dashboard.smartRecommendation')}
                         </Badge>
@@ -216,12 +223,18 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ className = '' }) => {
                                 </h3>
                                 <div className="flex flex-wrap gap-1.5 text-xs text-muted-foreground">
                                     {topRecommendedGame.platform && (
-                                        <Badge variant="outline" className="text-[11px]">
+                                        <Badge
+                                            variant="outline"
+                                            className="text-[11px]"
+                                        >
                                             {topRecommendedGame.platform}
                                         </Badge>
                                     )}
                                     {topRecommendedGame.game_type && (
-                                        <Badge variant="outline" className="text-[11px]">
+                                        <Badge
+                                            variant="outline"
+                                            className="text-[11px]"
+                                        >
                                             {topRecommendedGame.game_type}
                                         </Badge>
                                     )}
@@ -235,7 +248,11 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ className = '' }) => {
                                 {weights && (
                                     <p className="text-xs text-primary font-medium">
                                         {t('dashboard.priorityScore')}:{' '}
-                                        {calculateCustomPriority(topRecommendedGame, weights).toFixed(1)} / 10
+                                        {calculateCustomPriority(
+                                            topRecommendedGame,
+                                            weights
+                                        ).toFixed(1)}{' '}
+                                        / 10
                                     </p>
                                 )}
                             </div>
@@ -257,7 +274,9 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ className = '' }) => {
                             </p>
                             <Button
                                 variant="outline"
-                                onClick={() => navigate({ to: '/games/add-game' })}
+                                onClick={() =>
+                                    navigate({ to: '/games/add-game' })
+                                }
                                 className="min-h-11"
                             >
                                 <Plus className="w-4 h-4 mr-2" />
@@ -269,7 +288,7 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ className = '' }) => {
             </Card>
 
             {/* Quick Links Section */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <Card
                     onClick={() => navigate({ to: '/games' })}
                     className="border-border hover:border-primary/50 transition-colors cursor-pointer p-3 flex flex-row items-center justify-between touch-manipulation active:scale-[0.99]"
@@ -279,7 +298,9 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ className = '' }) => {
                             <Gamepad2 className="w-5 h-5" />
                         </div>
                         <div>
-                            <h4 className="text-sm font-semibold">{t('appLayout.myGames')}</h4>
+                            <h4 className="text-sm font-semibold">
+                                {t('appLayout.myGames')}
+                            </h4>
                             <p className="text-xs text-muted-foreground">
                                 {t('dashboard.browseAll')}
                             </p>
@@ -297,9 +318,31 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ className = '' }) => {
                             <Sparkles className="w-5 h-5" />
                         </div>
                         <div>
-                            <h4 className="text-sm font-semibold">{t('appLayout.ratingConfig')}</h4>
+                            <h4 className="text-sm font-semibold">
+                                {t('appLayout.ratingConfig')}
+                            </h4>
                             <p className="text-xs text-muted-foreground">
                                 {t('dashboard.adjustWeights')}
+                            </p>
+                        </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-muted-foreground" />
+                </Card>
+
+                <Card
+                    onClick={() => navigate({ to: '/games/import' })}
+                    className="border-border hover:border-primary/50 transition-colors cursor-pointer p-3 flex flex-row items-center justify-between touch-manipulation active:scale-[0.99]"
+                >
+                    <div className="flex items-center space-x-3">
+                        <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                            <Download className="w-5 h-5" />
+                        </div>
+                        <div>
+                            <h4 className="text-sm font-semibold">
+                                {t('dashboard.importGames')}
+                            </h4>
+                            <p className="text-xs text-muted-foreground">
+                                {t('dashboard.importGamesDesc')}
                             </p>
                         </div>
                     </div>
