@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
-import type { BacklogItem } from '../types/database.types';
+import type { BacklogItem, ImportSource } from '../types/database.types';
 import type { GameStatus } from '../types/addGame.types';
 
 export interface ImportCandidate {
@@ -15,6 +15,8 @@ export interface ImportCandidate {
     steam_rating?: number | null;
     status: GameStatus;
     notes?: string | null;
+    import_source?: ImportSource;
+    game_id?: string | null;
 }
 
 export interface ImportCandidateItem extends ImportCandidate {
@@ -30,6 +32,16 @@ export interface ImportAnalysisResult {
     duplicatesCount: number;
     newCandidatesCount: number;
     items: ImportCandidateItem[];
+}
+
+export interface BatchEnrichedMetadata {
+    tempId: string;
+    game_id: string | null;
+    steam_app_id: string | null;
+    cover_url: string | null;
+    release_year: number | null;
+    rating: number | null;
+    steam_rating: number | null;
 }
 
 /**
@@ -84,7 +96,6 @@ export const resolveSteamUrlOrId = (
 ): { steamId: string | null; vanity: string | null } => {
     let cleaned = rawInput.trim();
 
-    // Check if input is a Steam profile URL with 17-digit numeric ID
     const profileMatch = cleaned.match(
         /steamcommunity\.com\/profiles\/(\d{17})/i
     );
@@ -92,13 +103,11 @@ export const resolveSteamUrlOrId = (
         return { steamId: profileMatch[1], vanity: null };
     }
 
-    // Check if input is a custom vanity URL
     const idMatch = cleaned.match(/steamcommunity\.com\/id\/([^/?#]+)/i);
     if (idMatch) {
         cleaned = idMatch[1];
     }
 
-    // Check if cleaned input is directly a 17-digit numeric SteamID64
     if (/^\d{17}$/.test(cleaned)) {
         return { steamId: cleaned, vanity: null };
     }
@@ -108,9 +117,9 @@ export const resolveSteamUrlOrId = (
 
 /**
  * Parses public Steam Community XML response into ImportCandidate array.
+ * Leaves notes empty so Notes stays strictly reserved for user content.
  */
 export const parseSteamCommunityXml = (xmlText: string): ImportCandidate[] => {
-    // Check if Steam redirected to its Sign In / Login page
     if (
         xmlText.includes('<title>Sign In</title>') ||
         xmlText.includes('steamcommunity.com/login') ||
@@ -121,7 +130,6 @@ export const parseSteamCommunityXml = (xmlText: string): ImportCandidate[] => {
         );
     }
 
-    // Check if Steam returned an error message (e.g. private profile)
     const errorMatch = xmlText.match(
         /<error>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/error>/i
     );
@@ -167,7 +175,8 @@ export const parseSteamCommunityXml = (xmlText: string): ImportCandidate[] => {
                 rating: null,
                 steam_rating: null,
                 status: 'pending',
-                notes: '[Needs Review] [Imported from Steam]'
+                notes: null,
+                import_source: 'steam'
             });
         }
     }
@@ -183,10 +192,6 @@ export const parseSteamCommunityXml = (xmlText: string): ImportCandidate[] => {
 
 /**
  * Fetches public/owned Steam games.
- * Supports:
- * 1. Official Steam Web API (if an API key is provided) - 100% reliable, never redirects to login.
- * 2. Direct native CapacitorHttp XML query on Android/iOS.
- * 3. Supabase Edge Function fallback on Web.
  */
 export const fetchSteamLibrary = async (
     steamIdentifier: string,
@@ -197,9 +202,7 @@ export const fetchSteamLibrary = async (
     let steamId = resolvedSteamId;
     const cleanApiKey = apiKey?.trim();
 
-    // 1. If an official Steam Web API Key is provided, use the official IPlayerService API
     if (cleanApiKey) {
-        // Resolve vanity name if numeric steamId is not yet available
         if (!steamId && vanity) {
             try {
                 const resolveUrl = `https://api.steampowered.com/ISteamUser/ResolveVanityURL/v0001/?key=${encodeURIComponent(cleanApiKey)}&vanityurl=${encodeURIComponent(vanity)}`;
@@ -282,7 +285,8 @@ export const fetchSteamLibrary = async (
                         rating: null,
                         steam_rating: null,
                         status: 'pending',
-                        notes: '[Needs Review] [Imported from Steam]'
+                        notes: null,
+                        import_source: 'steam'
                     };
                 });
             }
@@ -293,7 +297,6 @@ export const fetchSteamLibrary = async (
         }
     }
 
-    // 2. Primary / Default method: Supabase Edge Function (uses app server STEAM_API_KEY)
     const { data, error } = await supabase.functions.invoke('enrich-game', {
         body: {
             action: 'steam-import',
@@ -342,9 +345,47 @@ export const fetchSteamLibrary = async (
             rating: null,
             steam_rating: null,
             status: 'pending',
-            notes: '[Needs Review] [Imported from Steam]'
+            notes: null,
+            import_source: 'steam'
         };
     });
+};
+
+/**
+ * Extracts a 4-digit release year from numbers, ISO dates, or Playnite ReleaseDate objects.
+ */
+const parseReleaseYearValue = (raw: unknown): number | null => {
+    if (typeof raw === 'number' && raw >= 1950 && raw <= 2100) {
+        return Math.round(raw);
+    }
+    if (typeof raw === 'string') {
+        const match = raw.match(/\b(19\d{2}|20\d{2})\b/);
+        if (match) return parseInt(match[1], 10);
+    }
+    if (typeof raw === 'object' && raw !== null) {
+        const obj = raw as Record<string, unknown>;
+        if (typeof obj.Year === 'number') return obj.Year;
+        if (typeof obj.ReleaseDate === 'string') {
+            return parseReleaseYearValue(obj.ReleaseDate);
+        }
+    }
+    return null;
+};
+
+/**
+ * Parses a valid 0-100 score from an imported field.
+ */
+const parseRatingScore = (raw: unknown): number | null => {
+    if (typeof raw === 'number' && !isNaN(raw) && raw >= 0 && raw <= 100) {
+        return Math.round(raw);
+    }
+    if (typeof raw === 'string' && raw.trim() !== '') {
+        const parsed = parseFloat(raw);
+        if (!isNaN(parsed) && parsed >= 0 && parsed <= 100) {
+            return Math.round(parsed);
+        }
+    }
+    return null;
 };
 
 /**
@@ -375,13 +416,11 @@ export const parsePlayniteOrJsonFile = (
         if (!item || typeof item !== 'object') continue;
         const obj = item as Record<string, unknown>;
 
-        // Detect name / title
         const name = (obj.Name || obj.name || obj.title || obj.game_title) as
             | string
             | undefined;
         if (!name || typeof name !== 'string') continue;
 
-        // Detect source / platform
         let platformStr = 'pc_steam';
         if (
             typeof obj.Source === 'object' &&
@@ -399,10 +438,8 @@ export const parsePlayniteOrJsonFile = (
 
         const internalPlatform = mapPlatformToInternalId(platformStr);
 
-        // Detect playtime
         let playtimeMinutes = 0;
         if (typeof obj.Playtime === 'number') {
-            // Playnite exports playtime in seconds
             playtimeMinutes = Math.round(obj.Playtime / 60);
         } else if (typeof obj.playtime_forever === 'number') {
             playtimeMinutes = obj.playtime_forever;
@@ -410,7 +447,6 @@ export const parsePlayniteOrJsonFile = (
             playtimeMinutes = Math.round(obj.hours * 60);
         }
 
-        // Detect status
         let status: GameStatus = 'pending';
         const completionStatus = String(
             obj.CompletionStatus || obj.status || ''
@@ -428,20 +464,45 @@ export const parsePlayniteOrJsonFile = (
 
         const hours = Math.round(playtimeMinutes / 60);
 
+        const releaseYear =
+            parseReleaseYearValue(obj.release_year) ??
+            parseReleaseYearValue(obj.ReleaseYear) ??
+            parseReleaseYearValue(obj.ReleaseDate);
+
+        const criticRating =
+            parseRatingScore(obj.rating) ?? parseRatingScore(obj.CriticScore);
+        const communityRating =
+            parseRatingScore(obj.steam_rating) ??
+            parseRatingScore(obj.CommunityScore);
+
+        const userNotes =
+            typeof obj.Notes === 'string'
+                ? obj.Notes.trim()
+                : typeof obj.notes === 'string'
+                  ? obj.notes.trim()
+                  : '';
+
         candidates.push({
             game_title: name.trim(),
             platform: internalPlatform,
             steam_app_id:
-                typeof obj.steam_app_id === 'string' ? obj.steam_app_id : null,
+                typeof obj.steam_app_id === 'string'
+                    ? obj.steam_app_id
+                    : internalPlatform === 'pc_steam' &&
+                        typeof obj.GameId === 'string' &&
+                        /^\d+$/.test(obj.GameId)
+                      ? obj.GameId
+                      : null,
             cover_url: typeof obj.cover_url === 'string' ? obj.cover_url : null,
             playtime_minutes: playtimeMinutes,
             length_hours: hours > 0 ? hours : null,
-            release_year:
-                typeof obj.release_year === 'number' ? obj.release_year : null,
-            rating: null,
-            steam_rating: null,
+            release_year: releaseYear,
+            rating: criticRating,
+            steam_rating: communityRating,
             status,
-            notes: `[Needs Review] [Imported from ${platformStr}]`
+            notes: userNotes || null,
+            import_source:
+                internalPlatform === 'pc_steam' ? 'steam' : 'playnite'
         });
     }
 
@@ -450,6 +511,7 @@ export const parsePlayniteOrJsonFile = (
 
 /**
  * Parses a standard CSV string into ImportCandidate objects.
+ * Preserves only genuine user notes from a Notes column (no system tags).
  */
 export const parseCsvFile = (
     csvString: string,
@@ -490,6 +552,18 @@ export const parseCsvFile = (
     const hoursIdx = header.findIndex(
         (h) => h.includes('hour') || h.includes('time') || h.includes('length')
     );
+    const yearIdx = header.findIndex(
+        (h) => h.includes('year') || h.includes('release')
+    );
+    const steamRatingIdx = header.findIndex(
+        (h) => h.includes('steam') && h.includes('rating')
+    );
+    const ratingIdx = header.findIndex(
+        (h, idx) =>
+            idx !== steamRatingIdx &&
+            (h.includes('rating') || h.includes('score'))
+    );
+    const notesIdx = header.findIndex((h) => h.includes('note'));
 
     const candidates: ImportCandidate[] = [];
 
@@ -522,6 +596,21 @@ export const parseCsvFile = (
             if (!isNaN(h) && h > 0) lengthHours = Math.round(h);
         }
 
+        const releaseYear =
+            yearIdx !== -1 && cols[yearIdx]
+                ? parseReleaseYearValue(cols[yearIdx])
+                : null;
+        const rating =
+            ratingIdx !== -1 && cols[ratingIdx]
+                ? parseRatingScore(cols[ratingIdx])
+                : null;
+        const steamRating =
+            steamRatingIdx !== -1 && cols[steamRatingIdx]
+                ? parseRatingScore(cols[steamRatingIdx])
+                : null;
+        const userNotes =
+            notesIdx !== -1 && cols[notesIdx] ? cols[notesIdx].trim() : '';
+
         candidates.push({
             game_title: title.trim(),
             platform: internalPlatform,
@@ -529,15 +618,141 @@ export const parseCsvFile = (
             cover_url: null,
             playtime_minutes: lengthHours ? lengthHours * 60 : undefined,
             length_hours: lengthHours,
-            release_year: null,
-            rating: null,
-            steam_rating: null,
+            release_year: releaseYear,
+            rating,
+            steam_rating: steamRating,
             status,
-            notes: `[Needs Review] [Imported from CSV]`
+            notes: userNotes || null,
+            import_source: 'csv'
         });
     }
 
     return candidates;
+};
+
+/**
+ * Enriches non-duplicate import candidates with release_year, critic rating,
+ * steam_rating, and missing cover artwork via the Supabase Edge Function.
+ * Automatically falls back to individual concurrent 'enrich' requests if 'batch-enrich'
+ * has not yet been deployed to the remote Supabase project.
+ */
+export const enrichImportCandidates = async (
+    items: ImportCandidateItem[],
+    options?: {
+        onProgress?: (completed: number, total: number) => void;
+        onBatchResolved?: (updates: Map<string, BatchEnrichedMetadata>) => void;
+    }
+): Promise<Map<string, BatchEnrichedMetadata>> => {
+    const targets = items.filter(
+        (item) =>
+            !item.isDuplicate &&
+            (item.release_year === null ||
+                item.release_year === undefined ||
+                item.rating === null ||
+                item.rating === undefined ||
+                item.steam_rating === null ||
+                item.steam_rating === undefined)
+    );
+
+    const allUpdates = new Map<string, BatchEnrichedMetadata>();
+    if (targets.length === 0) return allUpdates;
+
+    const total = targets.length;
+    let completed = 0;
+    options?.onProgress?.(0, total);
+
+    const chunkSize = 15;
+    let batchActionSupported = true;
+
+    for (let i = 0; i < targets.length; i += chunkSize) {
+        const chunk = targets.slice(i, i + chunkSize);
+
+        if (batchActionSupported) {
+            const { data, error } = await supabase.functions.invoke(
+                'enrich-game',
+                {
+                    body: {
+                        action: 'batch-enrich',
+                        items: chunk.map((c) => ({
+                            tempId: c.tempId,
+                            title: c.game_title,
+                            steam_app_id: c.steam_app_id
+                        }))
+                    }
+                }
+            );
+
+            if (!error && data && Array.isArray(data.data)) {
+                const batchMap = new Map<string, BatchEnrichedMetadata>();
+                for (const enriched of data.data as BatchEnrichedMetadata[]) {
+                    allUpdates.set(enriched.tempId, enriched);
+                    batchMap.set(enriched.tempId, enriched);
+                }
+                options?.onBatchResolved?.(batchMap);
+                completed += chunk.length;
+                options?.onProgress?.(Math.min(completed, total), total);
+                continue;
+            }
+
+            // Fallback to single-item enrich calls if remote function doesn't have batch-enrich yet
+            batchActionSupported = false;
+        }
+
+        // Fallback concurrent single-item enrichment (4 at a time)
+        const subConcurrency = 4;
+        for (let j = 0; j < chunk.length; j += subConcurrency) {
+            const subChunk = chunk.slice(j, j + subConcurrency);
+            const batchMap = new Map<string, BatchEnrichedMetadata>();
+
+            await Promise.all(
+                subChunk.map(async (cand) => {
+                    try {
+                        const { data, error } = await supabase.functions.invoke(
+                            'enrich-game',
+                            {
+                                body: {
+                                    action: 'enrich',
+                                    title: cand.game_title
+                                }
+                            }
+                        );
+                        if (!error && data?.data) {
+                            const d = data.data as {
+                                game_id?: string | null;
+                                steam_app_id?: string | null;
+                                cover_url?: string | null;
+                                release_year?: number | null;
+                                rating?: number | null;
+                                steam_rating?: number | null;
+                            };
+                            const meta: BatchEnrichedMetadata = {
+                                tempId: cand.tempId,
+                                game_id: d.game_id ?? null,
+                                steam_app_id:
+                                    d.steam_app_id ?? cand.steam_app_id ?? null,
+                                cover_url: d.cover_url ?? null,
+                                release_year: d.release_year ?? null,
+                                rating: d.rating ?? null,
+                                steam_rating: d.steam_rating ?? null
+                            };
+                            allUpdates.set(cand.tempId, meta);
+                            batchMap.set(cand.tempId, meta);
+                        }
+                    } catch {
+                        // ignore individual lookup error
+                    }
+                })
+            );
+
+            if (batchMap.size > 0) {
+                options?.onBatchResolved?.(batchMap);
+            }
+            completed += subChunk.length;
+            options?.onProgress?.(Math.min(completed, total), total);
+        }
+    }
+
+    return allUpdates;
 };
 
 /**
@@ -548,7 +763,6 @@ export const analyzeDuplicates = (
     candidates: ImportCandidate[],
     existingBacklog: BacklogItem[]
 ): ImportAnalysisResult => {
-    // Map existing games for fast O(1) lookups
     const existingBySteamAppId = new Map<string, BacklogItem>();
     const existingByTitleAndPlatform = new Map<string, BacklogItem>();
 
@@ -563,8 +777,6 @@ export const analyzeDuplicates = (
 
     let duplicatesCount = 0;
     const items: ImportCandidateItem[] = [];
-
-    // Also avoid duplicates within the candidate batch itself
     const seenCandidatesInBatch = new Set<string>();
 
     candidates.forEach((cand, idx) => {
@@ -572,7 +784,6 @@ export const analyzeDuplicates = (
         let duplicateReason: string | undefined;
         let matchedExistingTitle: string | undefined;
 
-        // 1. Steam App ID check
         if (cand.steam_app_id && existingBySteamAppId.has(cand.steam_app_id)) {
             const match = existingBySteamAppId.get(cand.steam_app_id)!;
             isDuplicate = true;
@@ -580,7 +791,6 @@ export const analyzeDuplicates = (
             matchedExistingTitle = match.game_title;
         }
 
-        // 2. Normalized Title + Platform check
         if (!isDuplicate) {
             const normTitle = normalizeGameTitle(cand.game_title);
             const platformKey = `${normTitle}::${cand.platform}`;
@@ -609,7 +819,7 @@ export const analyzeDuplicates = (
             isDuplicate,
             duplicateReason,
             matchedExistingTitle,
-            selected: !isDuplicate // Selected by default only if not duplicate
+            selected: !isDuplicate
         });
     });
 
@@ -625,11 +835,11 @@ export const analyzeDuplicates = (
  * Generates a downloadable CSV sample template.
  */
 export const getSampleCsvTemplate = (): string => {
-    return `Title,Platform,Status,Hours,Notes
-The Witcher 3: Wild Hunt,Steam,Completed,120,Favorite RPG
-Cyberpunk 2077,GOG,Playing,45,Finished Phantom Liberty
-Hades,Epic Games,Completed,60,Incredible roguelike
-Baldur's Gate 3,Steam,Playing,85,Act 3 playthrough
-Elden Ring,PlayStation 5,Pending,,Waiting for weekend
-Forza Horizon 5,Xbox Series X/S,Completed,40,Great arcade racing`;
+    return `Title,Platform,Status,Hours,ReleaseYear,Rating,SteamRating,Notes
+The Witcher 3: Wild Hunt,Steam,Completed,120,2015,92,96,Favorite RPG
+Cyberpunk 2077,GOG,Playing,45,2020,86,83,Finished Phantom Liberty
+Hades,Epic Games,Completed,60,2020,93,98,Incredible roguelike
+Baldur's Gate 3,Steam,Playing,85,2023,96,96,Act 3 playthrough
+Elden Ring,PlayStation 5,Pending,,2022,95,,Waiting for weekend
+Forza Horizon 5,Xbox Series X/S,Completed,40,2021,92,88,Great arcade racing`;
 };

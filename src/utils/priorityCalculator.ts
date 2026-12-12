@@ -22,9 +22,10 @@ export const calculateCustomPriority = (
         maxPotentialScore += w;
     };
 
-    // 1. Excitement (Scale 1-5, normalize to 0-1)
+    // 1. Excitement (Scale 0.5-5.0 with half-star support, normalized to 0-1)
+    const rawExcitement = Number(game.excitement) || 0.5;
     const excitementNorm =
-        (Math.max(1, Math.min(5, game.excitement || 1)) - 1) / 4;
+        (Math.max(0.5, Math.min(5, rawExcitement)) - 0.5) / 4.5;
     addWeight(excitementNorm, prefs.weight_excitement);
 
     // 2. Dropped

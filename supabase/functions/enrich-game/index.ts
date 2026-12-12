@@ -28,6 +28,8 @@ interface IGDBRawGame {
     cover?: { image_id: string };
     external_games?: IGDBExternalGame[];
     first_release_date?: number;
+    aggregated_rating?: number;
+    total_rating?: number;
     category?: number;
     parent_game?: number;
     version_parent?: number;
@@ -37,6 +39,7 @@ interface FormattedGameSearchResult {
     game_id: string;
     game_title: string;
     release_year: number | null;
+    critic_rating: number | null;
     cover_url: string | null;
     steam_app_id: string | null;
     game_type: null;
@@ -97,9 +100,10 @@ const searchGamesFromIGDB = async (
     isRetry = false
 ): Promise<FormattedGameSearchResult[]> => {
     const url = 'https://api.igdb.com/v4/games';
+    const safeQuery = query.replace(/"/g, '\\"');
     const body = `
-        search "${query}";
-        fields name, first_release_date, category, cover.image_id, external_games.category, external_games.uid, parent_game, version_parent;
+        search "${safeQuery}";
+        fields name, first_release_date, aggregated_rating, total_rating, category, cover.image_id, external_games.category, external_games.uid, parent_game, version_parent;
         limit 50;
     `;
 
@@ -147,12 +151,17 @@ const searchGamesFromIGDB = async (
             );
             const steamAppId = steamExternal ? steamExternal.uid : null;
 
+            const rawCritic =
+                game.aggregated_rating ?? game.total_rating ?? null;
+
             return {
                 game_id: game.id.toString(),
                 game_title: game.name,
                 release_year: game.first_release_date
                     ? new Date(game.first_release_date * 1000).getFullYear()
                     : null,
+                critic_rating:
+                    rawCritic !== null ? Math.round(rawCritic) : null,
                 cover_url: coverUrl,
                 steam_app_id: steamAppId,
                 game_type: null
@@ -206,6 +215,217 @@ const getSteamRating = async (appId: string): Promise<number | null> => {
         console.error('Error fetching Steam rating:', error);
         return null;
     }
+};
+
+const getSteamStoreDetails = async (
+    appId: string
+): Promise<{ release_year: number | null; metacritic: number | null }> => {
+    try {
+        const url = `https://store.steampowered.com/api/appdetails?appids=${encodeURIComponent(appId)}&l=english`;
+        const res = await fetch(url);
+        if (!res.ok) return { release_year: null, metacritic: null };
+        const json = await res.json();
+        const entry = json?.[appId];
+        if (!entry?.success || !entry?.data) {
+            return { release_year: null, metacritic: null };
+        }
+        let releaseYear: number | null = null;
+        const dateStr: string | undefined = entry.data.release_date?.date;
+        if (dateStr) {
+            const yearMatch = dateStr.match(/\b(19\d{2}|20\d{2})\b/);
+            if (yearMatch) {
+                releaseYear = parseInt(yearMatch[1], 10);
+            }
+        }
+        const metacritic: number | null =
+            typeof entry.data.metacritic?.score === 'number'
+                ? Math.round(entry.data.metacritic.score)
+                : null;
+        return { release_year: releaseYear, metacritic };
+    } catch {
+        return { release_year: null, metacritic: null };
+    }
+};
+
+interface BatchEnrichRequestItem {
+    tempId: string;
+    title: string;
+    steam_app_id?: string | null;
+}
+
+interface BatchEnrichResponseItem {
+    tempId: string;
+    game_id: string | null;
+    steam_app_id: string | null;
+    cover_url: string | null;
+    release_year: number | null;
+    rating: number | null;
+    steam_rating: number | null;
+}
+
+const lookupIGDBBySteamAppIds = async (
+    appIds: string[]
+): Promise<
+    Map<
+        string,
+        {
+            game_id: string;
+            release_year: number | null;
+            critic_rating: number | null;
+            cover_url: string | null;
+        }
+    >
+> => {
+    const result = new Map<
+        string,
+        {
+            game_id: string;
+            release_year: number | null;
+            critic_rating: number | null;
+            cover_url: string | null;
+        }
+    >();
+    if (appIds.length === 0) return result;
+
+    try {
+        const token = await getIGDBAccessToken();
+        const quotedIds = appIds
+            .map((id) => `"${id.replace(/"/g, '')}"`)
+            .join(',');
+        const body = `
+            fields uid, game.id, game.name, game.first_release_date, game.aggregated_rating, game.total_rating, game.cover.image_id;
+            where category = 1 & uid = (${quotedIds});
+            limit 100;
+        `;
+        const res = await fetch('https://api.igdb.com/v4/external_games', {
+            method: 'POST',
+            headers: {
+                Accept: 'application/json',
+                'Client-ID': IGDB_CLIENT_ID,
+                Authorization: `Bearer ${token}`
+            },
+            body
+        });
+        if (!res.ok) return result;
+
+        const rows: Array<{
+            uid: string;
+            game?: {
+                id: number;
+                first_release_date?: number;
+                aggregated_rating?: number;
+                total_rating?: number;
+                cover?: { image_id: string };
+            };
+        }> = await res.json();
+
+        for (const row of rows) {
+            if (!row.uid || !row.game) continue;
+            const rawCritic =
+                row.game.aggregated_rating ?? row.game.total_rating ?? null;
+            result.set(String(row.uid), {
+                game_id: String(row.game.id),
+                release_year: row.game.first_release_date
+                    ? new Date(row.game.first_release_date * 1000).getFullYear()
+                    : null,
+                critic_rating:
+                    rawCritic !== null ? Math.round(rawCritic) : null,
+                cover_url: row.game.cover?.image_id
+                    ? `https://images.igdb.com/igdb/image/upload/t_cover_big/${row.game.cover.image_id}.jpg`
+                    : null
+            });
+        }
+    } catch (err) {
+        console.warn('Batch IGDB external_games lookup failed:', err);
+    }
+
+    return result;
+};
+
+const batchEnrichGames = async (
+    items: BatchEnrichRequestItem[]
+): Promise<BatchEnrichResponseItem[]> => {
+    const steamAppIds = Array.from(
+        new Set(
+            items
+                .map((i) => i.steam_app_id)
+                .filter((id): id is string => Boolean(id))
+        )
+    );
+
+    const igdbBySteamMap = await lookupIGDBBySteamAppIds(steamAppIds);
+
+    return await Promise.all(
+        items.map(async (item) => {
+            let appId = item.steam_app_id || null;
+            let gameId: string | null = null;
+            let releaseYear: number | null = null;
+            let criticRating: number | null = null;
+            let coverUrl: string | null = null;
+
+            if (appId && igdbBySteamMap.has(appId)) {
+                const matched = igdbBySteamMap.get(appId)!;
+                gameId = matched.game_id;
+                releaseYear = matched.release_year;
+                criticRating = matched.critic_rating;
+                coverUrl = matched.cover_url;
+            } else {
+                try {
+                    const searched = await searchGamesFromIGDB(item.title);
+                    if (searched.length > 0) {
+                        const first = searched[0];
+                        gameId = first.game_id;
+                        releaseYear = first.release_year;
+                        criticRating = first.critic_rating;
+                        coverUrl = first.cover_url;
+                        if (!appId && first.steam_app_id) {
+                            appId = first.steam_app_id;
+                        }
+                    }
+                } catch {
+                    // ignore per-item IGDB error
+                }
+            }
+
+            if (!appId) {
+                appId = await searchSteamAppId(item.title);
+            }
+
+            const [steamRating, storeDetails] = await Promise.all([
+                appId ? getSteamRating(appId) : Promise.resolve(null),
+                appId && (releaseYear === null || criticRating === null)
+                    ? getSteamStoreDetails(appId)
+                    : Promise.resolve({
+                          release_year: null,
+                          metacritic: null
+                      })
+            ]);
+
+            if (releaseYear === null && storeDetails.release_year !== null) {
+                releaseYear = storeDetails.release_year;
+            }
+            if (criticRating === null && storeDetails.metacritic !== null) {
+                criticRating = storeDetails.metacritic;
+            }
+            if (
+                criticRating === null &&
+                OPENCRITIC_API_KEY &&
+                items.length <= 15
+            ) {
+                criticRating = await getOpenCriticRating(item.title);
+            }
+
+            return {
+                tempId: item.tempId,
+                game_id: gameId,
+                steam_app_id: appId,
+                cover_url: coverUrl,
+                release_year: releaseYear,
+                rating: criticRating,
+                steam_rating: steamRating
+            };
+        })
+    );
 };
 
 const getOpenCriticRating = async (
@@ -457,8 +677,29 @@ serve(async (req) => {
 
     try {
         // 2. Parse request body
-        const { action, query, title, igdbGameId, steamIdentifier } =
+        const { action, query, title, igdbGameId, steamIdentifier, items } =
             await req.json();
+
+        if (action === 'batch-enrich') {
+            if (!Array.isArray(items) || items.length === 0) {
+                return new Response(JSON.stringify({ data: [] }), {
+                    headers: {
+                        ...corsHeaders,
+                        'Content-Type': 'application/json'
+                    },
+                    status: 200
+                });
+            }
+
+            const enrichedItems = await batchEnrichGames(
+                items.slice(0, 30) as BatchEnrichRequestItem[]
+            );
+
+            return new Response(JSON.stringify({ data: enrichedItems }), {
+                headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+                status: 200
+            });
+        }
 
         if (action === 'steam-import') {
             if (!steamIdentifier) {
@@ -592,7 +833,9 @@ serve(async (req) => {
                 ]);
 
             const ocVal =
-                ocRating.status === 'fulfilled' ? ocRating.value : null;
+                ocRating.status === 'fulfilled' && ocRating.value !== null
+                    ? ocRating.value
+                    : exactMatch.critic_rating;
             const steamVal =
                 steamRating.status === 'fulfilled' ? steamRating.value : null;
 

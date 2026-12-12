@@ -22,13 +22,16 @@ const AppLayout: React.FC<AppLayoutProps> = ({ className = '' }) => {
     const { t } = useTranslation();
     const currentYear = new Date().getFullYear();
     const hydrateFromDb = useSettingsStore((state) => state.hydrateFromDb);
+    const markPreferencesHydrated = useSettingsStore(
+        (state) => state.markPreferencesHydrated
+    );
     const appTheme = useSettingsStore((state) => state.theme);
 
     // Synchronize native Android hardware and status bar
     useAndroidBackButton();
     useStatusBarSync(appTheme);
 
-    const { data: preferences } = useQuery({
+    const { data: preferences, isFetched: isPreferencesFetched } = useQuery({
         queryKey: ['user-preferences'],
         queryFn: getGeneralUserPreferences
     });
@@ -38,10 +41,18 @@ const AppLayout: React.FC<AppLayoutProps> = ({ className = '' }) => {
         if (preferences) {
             hydrateFromDb({
                 language: preferences.language,
-                theme: preferences.theme
+                theme: preferences.theme,
+                onboarding_completed: preferences.onboarding_completed
             });
+        } else if (isPreferencesFetched) {
+            markPreferencesHydrated();
         }
-    }, [preferences, hydrateFromDb]);
+    }, [
+        preferences,
+        isPreferencesFetched,
+        hydrateFromDb,
+        markPreferencesHydrated
+    ]);
 
     // Apply dark mode class to root document element
     useEffect(() => {
