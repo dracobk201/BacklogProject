@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
 import { Sparkles, Save, RotateCcw } from 'lucide-react';
+import { motion } from 'motion/react';
 import {
     getUserScoringWeights,
     updateUserScoringWeights
@@ -10,6 +11,7 @@ import {
 import { WeightSlider } from '../components/WeightSlider';
 import { PlatformWeightsTree } from '../components/PlatformWeightsTree';
 import { GameTypeTriangleSlider } from '../components/GameTypeTriangleSlider';
+import { ScreenOnboarding } from '../../core/components/ScreenOnboarding';
 import type { UserScoringWeights } from '../../../types/database.types';
 import {
     Card,
@@ -116,19 +118,25 @@ const RatingConfigForm: React.FC<RatingConfigFormProps> = ({
     };
 
     return (
-        <form
+        <motion.form
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25 }}
             onSubmit={handleSave}
             className={`space-y-6 max-w-3xl mx-auto py-2 ${className}`}
         >
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div>
-                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-                        {t('ratingConfig.title')}
-                    </h1>
-                    <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-                        {t('ratingConfig.subtitle')}
-                    </p>
+                <div className="flex items-start justify-between sm:justify-start gap-2">
+                    <div>
+                        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+                            {t('ratingConfig.title')}
+                        </h1>
+                        <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+                            {t('ratingConfig.subtitle')}
+                        </p>
+                    </div>
+                    <ScreenOnboarding screen="rating_config" />
                 </div>
 
                 <div className="flex items-center space-x-2">
@@ -153,7 +161,7 @@ const RatingConfigForm: React.FC<RatingConfigFormProps> = ({
             </div>
 
             <div className="space-y-6">
-                {/* General Factor Sliders */}
+                {/* General Factor Sliders with inline descriptions */}
                 <Card className="border-border">
                     <CardHeader className="pb-3">
                         <CardTitle className="text-base font-bold flex items-center space-x-2">
@@ -167,6 +175,7 @@ const RatingConfigForm: React.FC<RatingConfigFormProps> = ({
                     <CardContent className="space-y-3">
                         <WeightSlider
                             label={t('ratingConfig.excitement')}
+                            description={t('ratingConfig.excitementDesc')}
                             value={weightsForm.weight_excitement ?? 50}
                             onChange={(val) =>
                                 updateField('weight_excitement', val)
@@ -174,6 +183,7 @@ const RatingConfigForm: React.FC<RatingConfigFormProps> = ({
                         />
                         <WeightSlider
                             label={t('ratingConfig.dropped')}
+                            description={t('ratingConfig.droppedDesc')}
                             value={weightsForm.weight_dropped ?? 50}
                             onChange={(val) =>
                                 updateField('weight_dropped', val)
@@ -181,6 +191,7 @@ const RatingConfigForm: React.FC<RatingConfigFormProps> = ({
                         />
                         <WeightSlider
                             label={t('ratingConfig.beatenBefore')}
+                            description={t('ratingConfig.beatenBeforeDesc')}
                             value={weightsForm.weight_beated_before ?? 50}
                             onChange={(val) =>
                                 updateField('weight_beated_before', val)
@@ -188,6 +199,7 @@ const RatingConfigForm: React.FC<RatingConfigFormProps> = ({
                         />
                         <WeightSlider
                             label={t('ratingConfig.recommended')}
+                            description={t('ratingConfig.recommendedDesc')}
                             value={weightsForm.weight_recommended ?? 50}
                             onChange={(val) =>
                                 updateField('weight_recommended', val)
@@ -195,7 +207,7 @@ const RatingConfigForm: React.FC<RatingConfigFormProps> = ({
                         />
                         <WeightSlider
                             label={t('ratingConfig.releaseYear')}
-                            tooltip={t('ratingConfig.releaseYearInfo')}
+                            description={t('ratingConfig.releaseYearInfo')}
                             value={weightsForm.weight_release_year ?? 50}
                             onChange={(val) =>
                                 updateField('weight_release_year', val)
@@ -203,6 +215,7 @@ const RatingConfigForm: React.FC<RatingConfigFormProps> = ({
                         />
                         <WeightSlider
                             label={t('ratingConfig.ratingOpencritic')}
+                            description={t('ratingConfig.ratingOpencriticDesc')}
                             value={weightsForm.weight_rating ?? 50}
                             onChange={(val) =>
                                 updateField('weight_rating', val)
@@ -210,6 +223,7 @@ const RatingConfigForm: React.FC<RatingConfigFormProps> = ({
                         />
                         <WeightSlider
                             label={t('ratingConfig.steamRating')}
+                            description={t('ratingConfig.steamRatingDesc')}
                             value={weightsForm.weight_steam_rating ?? 50}
                             onChange={(val) =>
                                 updateField('weight_steam_rating', val)
@@ -217,7 +231,7 @@ const RatingConfigForm: React.FC<RatingConfigFormProps> = ({
                         />
                         <WeightSlider
                             label={t('ratingConfig.lengthHours')}
-                            tooltip={t('ratingConfig.lengthHoursInfo')}
+                            description={t('ratingConfig.lengthHoursInfo')}
                             value={weightsForm.weight_length_hours ?? 50}
                             onChange={(val) =>
                                 updateField('weight_length_hours', val)
@@ -232,7 +246,7 @@ const RatingConfigForm: React.FC<RatingConfigFormProps> = ({
                         <CardTitle className="text-base font-bold">
                             {t('ratingConfig.gameType')}
                         </CardTitle>
-                        <CardDescription className="text-xs">
+                        <CardDescription className="text-xs leading-relaxed">
                             {t('ratingConfig.triangleInfo')}
                         </CardDescription>
                     </CardHeader>
@@ -252,7 +266,7 @@ const RatingConfigForm: React.FC<RatingConfigFormProps> = ({
                         <CardTitle className="text-base font-bold">
                             {t('ratingConfig.platform')}
                         </CardTitle>
-                        <CardDescription className="text-xs">
+                        <CardDescription className="text-xs leading-relaxed">
                             {t('ratingConfig.platformsInfo')}
                         </CardDescription>
                     </CardHeader>
@@ -271,14 +285,14 @@ const RatingConfigForm: React.FC<RatingConfigFormProps> = ({
                     <Button
                         type="submit"
                         disabled={mutation.isPending}
-                        className="w-full h-12 min-h-[48px] text-base font-bold active:scale-98 shadow-md"
+                        className="w-full h-12 min-h-12 text-base font-bold active:scale-98 shadow-md"
                     >
                         <Save className="w-4 h-4 mr-2" />
                         {t('ratingConfig.submit')}
                     </Button>
                 </div>
             </div>
-        </form>
+        </motion.form>
     );
 };
 

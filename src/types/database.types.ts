@@ -21,10 +21,20 @@ export interface UserScoringWeights {
     weight_platform: Record<string, number>;
 }
 
+export type OnboardingScreenKey =
+    | 'dashboard'
+    | 'games'
+    | 'game_form'
+    | 'imports'
+    | 'rating_config';
+
+export type ImportSource = 'steam' | 'playnite' | 'csv' | null;
+
 export interface UserPreferences {
     user_id: string;
     language: string;
     theme: string;
+    onboarding_completed?: Partial<Record<OnboardingScreenKey, boolean>>;
 }
 
 export interface BacklogItem {
@@ -48,5 +58,6 @@ export interface BacklogItem {
     start_date: string | null;
     completion_date: string | null;
     notes: string | null;
+    import_source?: ImportSource;
     deleted_at: string | null;
 }

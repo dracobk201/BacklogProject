@@ -3,7 +3,66 @@ import { Select as SelectPrimitive } from '@base-ui/react/select';
 import { cn } from 'cn';
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from 'lucide-react';
 
-const Select = SelectPrimitive.Root;
+/**
+ * Recursively traverses Select children to build a value-to-label dictionary
+ * so Base UI's Select.Value always renders the human-readable label even before
+ * the popup portal mounts.
+ */
+function extractSelectItems(
+    node: React.ReactNode,
+    acc: Record<string, React.ReactNode> = {}
+): Record<string, React.ReactNode> {
+    React.Children.forEach(node, (child) => {
+        if (!React.isValidElement(child)) return;
+        const props = child.props as {
+            value?: unknown;
+            children?: React.ReactNode;
+        };
+        if (
+            typeof props.value === 'string' &&
+            props.children !== undefined &&
+            child.type === SelectItem
+        ) {
+            acc[props.value] = props.children;
+        } else if (props.children) {
+            extractSelectItems(props.children, acc);
+        }
+    });
+    return acc;
+}
+
+function Select<Value, Multiple extends boolean | undefined = false>({
+    items,
+    children,
+    value,
+    ...props
+}: SelectPrimitive.Root.Props<Value, Multiple>) {
+    const derivedItems = React.useMemo(() => {
+        if (items) return items;
+        return extractSelectItems(children);
+    }, [items, children]);
+
+    const hasEmptyKey =
+        derivedItems !== undefined &&
+        !Array.isArray(derivedItems) &&
+        typeof derivedItems === 'object' &&
+        '' in derivedItems;
+
+    const normalizedValue =
+        (value as unknown) === '' && !hasEmptyKey
+            ? (null as unknown as typeof value)
+            : value;
+
+    return (
+        <SelectPrimitive.Root
+            items={derivedItems}
+            value={normalizedValue}
+            {...props}
+        >
+            {children}
+        </SelectPrimitive.Root>
+    );
+}
 
 function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
     return (
@@ -38,7 +97,7 @@ function SelectTrigger({
             data-slot="select-trigger"
             data-size={size}
             className={cn(
-                "flex w-fit items-center justify-between gap-1.5 rounded-2xl border border-transparent bg-input/50 px-3 py-2 text-sm whitespace-nowrap transition-[color,box-shadow] duration-200 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-8 data-[size=sm]:h-7 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+                "flex w-full items-center justify-between gap-1.5 rounded-2xl border border-input bg-input/50 px-3 py-2 text-sm whitespace-nowrap transition-[color,box-shadow] duration-200 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-9 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
                 className
             )}
             {...props}

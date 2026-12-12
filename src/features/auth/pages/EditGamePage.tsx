@@ -3,14 +3,28 @@ import { useParams, useNavigate } from '@tanstack/react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
-import { Gamepad2, Star, Save, Trash2, ArrowLeft } from 'lucide-react';
+import {
+    Gamepad2,
+    Save,
+    Trash2,
+    ArrowLeft,
+    Clock,
+    ExternalLink,
+    Download
+} from 'lucide-react';
+import { motion } from 'motion/react';
 import { platformsData } from '../../../data/platforms';
 import {
     getGameById,
     updateGameInfo,
     softDeleteGame
 } from '../../../services/backlogService';
-import { hapticNotification, hapticSelection } from '../../../utils/haptics';
+import { hapticNotification } from '../../../utils/haptics';
+import { openHowLongToBeatOverlay } from '../../../utils/browser';
+import {
+    resolveImportSource,
+    stripLegacySystemTags
+} from '../../../utils/gameReview';
 import { NotificationType } from '@capacitor/haptics';
 import type { GameStatus, GameType } from '../../../types/addGame.types';
 import type { BacklogItem } from '../../../types/database.types';
@@ -18,6 +32,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import { FieldInfoButton } from '@/components/ui/field-info';
 import {
     Select,
     SelectContent,
@@ -36,6 +52,8 @@ import {
     DialogHeader,
     DialogTitle
 } from '@/components/ui/dialog';
+import { StarRatingInput } from '../components/StarRatingInput';
+import { ScreenOnboarding } from '../../core/components/ScreenOnboarding';
 
 export interface EditGamePageProps {
     className?: string;
@@ -60,6 +78,8 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
     const navigate = useNavigate();
     const queryClient = useQueryClient();
 
+    const importSource = resolveImportSource(game);
+
     const [titleInput, setTitleInput] = useState(game.game_title || '');
     const [coverImageUrl, setCoverImageUrl] = useState(game.cover_url || '');
     const [platform, setPlatform] = useState<string>(game.platform || '');
@@ -81,11 +101,13 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
     const [completionDate, setCompletionDate] = useState<string>(
         game.completion_date ? game.completion_date.substring(0, 10) : ''
     );
-    const [excitement, setExcitement] = useState<number>(game.excitement ?? 3);
+    const [excitement, setExcitement] = useState<number>(
+        Number(game.excitement ?? 3)
+    );
     const [dropped, setDropped] = useState(!!game.dropped);
     const [beatenBefore, setBeatenBefore] = useState(!!game.beaten_before);
     const [recommended, setRecommended] = useState(!!game.recommended);
-    const [notes, setNotes] = useState(game.notes || '');
+    const [notes, setNotes] = useState(() => stripLegacySystemTags(game.notes));
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
 
     const updateMutation = useMutation({
@@ -93,7 +115,7 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
             return updateGameInfo(gameId, values);
         },
         onSuccess: () => {
-            hapticNotification(NotificationType.Success);
+            void hapticNotification(NotificationType.Success);
             toast.success(t('games.toast.updateSuccess'));
             queryClient.invalidateQueries({ queryKey: ['backlog'] });
             queryClient.invalidateQueries({ queryKey: ['game', gameId] });
@@ -107,7 +129,7 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
     const deleteMutation = useMutation({
         mutationFn: () => softDeleteGame(gameId),
         onSuccess: () => {
-            hapticNotification(NotificationType.Warning);
+            void hapticNotification(NotificationType.Warning);
             toast.success(t('games.toast.deleteSuccess'));
             queryClient.invalidateQueries({ queryKey: ['backlog'] });
             navigate({ to: '/games' });
@@ -143,48 +165,76 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
             dropped,
             beaten_before: beatenBefore,
             recommended,
-            notes: notes.trim() || null
+            notes: notes.trim() || null,
+            ...(importSource ? { import_source: importSource } : {})
         };
 
         updateMutation.mutate(payload);
     };
 
+    const importBadgeLabel =
+        importSource === 'steam'
+            ? t('games.importedFromSteam')
+            : importSource === 'csv'
+              ? t('games.importedFromCsv')
+              : importSource === 'playnite'
+                ? t('games.importedFromPlaynite')
+                : null;
+
     return (
-        <form
+        <motion.form
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25 }}
             onSubmit={handleSubmit}
             className={`space-y-6 max-w-2xl mx-auto py-2 pb-12 ${className}`}
         >
-            <div className="flex items-center justify-between gap-4">
-                <div className="flex items-center space-x-3">
+            <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center space-x-3 min-w-0">
                     <Button
                         type="button"
                         variant="ghost"
                         onClick={() => navigate({ to: '/games' })}
-                        className="h-10 w-10 p-0 rounded-full min-h-11 min-w-11"
+                        aria-label={t('common.back')}
+                        className="h-10 w-10 p-0 rounded-full min-h-11 min-w-11 shrink-0"
                     >
                         <ArrowLeft className="w-5 h-5" />
                     </Button>
-                    <div>
-                        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-                            {titleInput || t('editGame.title')}
-                        </h1>
+                    <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h1 className="text-xl sm:text-2xl font-bold tracking-tight truncate">
+                                {titleInput || t('editGame.title')}
+                            </h1>
+                            {importBadgeLabel && (
+                                <Badge
+                                    variant="secondary"
+                                    className="bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/25 text-[11px]"
+                                >
+                                    <Download className="w-3 h-3 mr-1" />
+                                    {importBadgeLabel}
+                                </Badge>
+                            )}
+                        </div>
                         <p className="text-xs text-muted-foreground">
                             {t('editGame.subtitle')}
                         </p>
                     </div>
                 </div>
 
-                <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setIsDeleteDialogOpen(true)}
-                    className="text-destructive hover:bg-destructive/10 border-border h-10 min-h-11"
-                >
-                    <Trash2 className="w-4 h-4 sm:mr-1.5" />
-                    <span className="hidden sm:inline">
-                        {t('common.delete')}
-                    </span>
-                </Button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                    <ScreenOnboarding screen="game_form" />
+                    <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setIsDeleteDialogOpen(true)}
+                        className="text-destructive hover:bg-destructive/10 border-border h-10 min-h-11"
+                    >
+                        <Trash2 className="w-4 h-4 sm:mr-1.5" />
+                        <span className="hidden sm:inline">
+                            {t('common.delete')}
+                        </span>
+                    </Button>
+                </div>
             </div>
 
             <Card className="border-border">
@@ -198,12 +248,18 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                 <CardContent className="space-y-4">
                     {/* Game Title */}
                     <div className="space-y-1.5">
-                        <Label
-                            htmlFor="game-name"
-                            className="text-xs font-semibold"
-                        >
-                            {t('addGame.gameName')} *
-                        </Label>
+                        <div className="flex items-center gap-1.5">
+                            <Label
+                                htmlFor="game-name"
+                                className="text-xs font-semibold"
+                            >
+                                {t('addGame.gameName')} *
+                            </Label>
+                            <FieldInfoButton
+                                label={t('addGame.gameName')}
+                                description={t('addGame.fieldInfo.gameName')}
+                            />
+                        </div>
                         <Input
                             id="game-name"
                             value={titleInput}
@@ -226,12 +282,20 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                             </div>
                         )}
                         <div className="flex-1 space-y-1.5 min-w-0">
-                            <Label
-                                htmlFor="cover-url"
-                                className="text-xs font-medium"
-                            >
-                                {t('editGame.coverUrl')}
-                            </Label>
+                            <div className="flex items-center gap-1.5">
+                                <Label
+                                    htmlFor="cover-url"
+                                    className="text-xs font-medium"
+                                >
+                                    {t('editGame.coverUrl')}
+                                </Label>
+                                <FieldInfoButton
+                                    label={t('editGame.coverUrl')}
+                                    description={t(
+                                        'addGame.fieldInfo.coverUrl'
+                                    )}
+                                />
+                            </div>
                             <Input
                                 id="cover-url"
                                 value={coverImageUrl}
@@ -246,9 +310,15 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
 
                     {/* Platform Selector */}
                     <div className="space-y-1.5">
-                        <Label className="text-xs font-semibold">
-                            {t('addGame.platform')} *
-                        </Label>
+                        <div className="flex items-center gap-1.5">
+                            <Label className="text-xs font-semibold">
+                                {t('addGame.platform')} *
+                            </Label>
+                            <FieldInfoButton
+                                label={t('addGame.platform')}
+                                description={t('addGame.fieldInfo.platform')}
+                            />
+                        </div>
                         <Select
                             value={platform}
                             onValueChange={(val) => {
@@ -280,9 +350,17 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                     {/* Numerical Stats Row */}
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         <div className="space-y-1">
-                            <Label className="text-xs font-medium">
-                                {t('addGame.releaseYear')}
-                            </Label>
+                            <div className="flex items-center gap-1">
+                                <Label className="text-xs font-medium truncate">
+                                    {t('addGame.releaseYear')}
+                                </Label>
+                                <FieldInfoButton
+                                    label={t('addGame.releaseYear')}
+                                    description={t(
+                                        'addGame.fieldInfo.releaseYear'
+                                    )}
+                                />
+                            </div>
                             <Input
                                 type="number"
                                 value={releaseYear}
@@ -298,11 +376,21 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                         </div>
 
                         <div className="space-y-1">
-                            <Label className="text-xs font-medium">
-                                {t('addGame.lengthHours')}
-                            </Label>
+                            <div className="flex items-center gap-1">
+                                <Label className="text-xs font-medium truncate">
+                                    {t('addGame.lengthHours')}
+                                </Label>
+                                <FieldInfoButton
+                                    label={t('addGame.lengthHours')}
+                                    description={t(
+                                        'addGame.fieldInfo.lengthHours'
+                                    )}
+                                />
+                            </div>
                             <Input
                                 type="number"
+                                step="0.5"
+                                min="0"
                                 value={lengthHours}
                                 onChange={(e) =>
                                     setLengthHours(
@@ -316,11 +404,21 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                         </div>
 
                         <div className="space-y-1">
-                            <Label className="text-xs font-medium truncate">
-                                {t('addGame.ratingOpencritic')}
-                            </Label>
+                            <div className="flex items-center gap-1">
+                                <Label className="text-xs font-medium truncate">
+                                    {t('addGame.ratingOpencritic')}
+                                </Label>
+                                <FieldInfoButton
+                                    label={t('addGame.ratingOpencritic')}
+                                    description={t(
+                                        'addGame.fieldInfo.ratingOpencritic'
+                                    )}
+                                />
+                            </div>
                             <Input
                                 type="number"
+                                min="0"
+                                max="100"
                                 value={rating}
                                 onChange={(e) =>
                                     setRating(
@@ -334,11 +432,21 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                         </div>
 
                         <div className="space-y-1">
-                            <Label className="text-xs font-medium">
-                                {t('addGame.steamRating')}
-                            </Label>
+                            <div className="flex items-center gap-1">
+                                <Label className="text-xs font-medium truncate">
+                                    {t('addGame.steamRating')}
+                                </Label>
+                                <FieldInfoButton
+                                    label={t('addGame.steamRating')}
+                                    description={t(
+                                        'addGame.fieldInfo.steamRating'
+                                    )}
+                                />
+                            </div>
                             <Input
                                 type="number"
+                                min="0"
+                                max="100"
                                 value={steamRating}
                                 onChange={(e) =>
                                     setSteamRating(
@@ -352,12 +460,40 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                         </div>
                     </div>
 
+                    {/* HowLongToBeat Overlay Helper (#5) */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-muted/40 border border-border text-xs">
+                        <div className="flex items-start sm:items-center gap-2 text-muted-foreground">
+                            <Clock className="w-4 h-4 text-primary shrink-0 mt-0.5 sm:mt-0" />
+                            <span>{t('addGame.hltbHelperText')}</span>
+                        </div>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                                void openHowLongToBeatOverlay(titleInput)
+                            }
+                            className="min-h-10 text-xs font-semibold shrink-0"
+                        >
+                            <span>{t('addGame.checkHltbBtn')}</span>
+                            <ExternalLink className="w-3.5 h-3.5 ml-1.5" />
+                        </Button>
+                    </div>
+
                     {/* Game Type & Status */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                         <div className="space-y-1.5">
-                            <Label className="text-xs font-semibold">
-                                {t('addGame.gameType')}
-                            </Label>
+                            <div className="flex items-center gap-1.5">
+                                <Label className="text-xs font-semibold">
+                                    {t('addGame.gameType')}
+                                </Label>
+                                <FieldInfoButton
+                                    label={t('addGame.gameType')}
+                                    description={t(
+                                        'addGame.fieldInfo.gameType'
+                                    )}
+                                />
+                            </div>
                             <Select
                                 value={gameType}
                                 onValueChange={(val) => {
@@ -376,9 +512,15 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                         </div>
 
                         <div className="space-y-1.5">
-                            <Label className="text-xs font-semibold">
-                                {t('addGame.status')}
-                            </Label>
+                            <div className="flex items-center gap-1.5">
+                                <Label className="text-xs font-semibold">
+                                    {t('addGame.status')}
+                                </Label>
+                                <FieldInfoButton
+                                    label={t('addGame.status')}
+                                    description={t('addGame.fieldInfo.status')}
+                                />
+                            </div>
                             <Select
                                 value={status}
                                 onValueChange={(val) => {
@@ -409,9 +551,17 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                     {/* Dates */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                         <div className="space-y-1">
-                            <Label className="text-xs font-medium">
-                                {t('addGame.startDate')}
-                            </Label>
+                            <div className="flex items-center gap-1.5">
+                                <Label className="text-xs font-medium">
+                                    {t('addGame.startDate')}
+                                </Label>
+                                <FieldInfoButton
+                                    label={t('addGame.startDate')}
+                                    description={t(
+                                        'addGame.fieldInfo.startDate'
+                                    )}
+                                />
+                            </div>
                             <Input
                                 type="date"
                                 value={startDate}
@@ -421,9 +571,17 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                         </div>
 
                         <div className="space-y-1">
-                            <Label className="text-xs font-medium">
-                                {t('addGame.completionDate')}
-                            </Label>
+                            <div className="flex items-center gap-1.5">
+                                <Label className="text-xs font-medium">
+                                    {t('addGame.completionDate')}
+                                </Label>
+                                <FieldInfoButton
+                                    label={t('addGame.completionDate')}
+                                    description={t(
+                                        'addGame.fieldInfo.completionDate'
+                                    )}
+                                />
+                            </div>
                             <Input
                                 type="date"
                                 value={completionDate}
@@ -435,44 +593,42 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                         </div>
                     </div>
 
-                    {/* Excitement Star Rating */}
+                    {/* Excitement Half-Star Rating (#6) */}
                     <div className="space-y-1.5 pt-2">
-                        <Label className="text-xs font-semibold">
-                            {t('addGame.excitement')} ({excitement} / 5)
-                        </Label>
-                        <div className="flex items-center space-x-2 py-1">
-                            {[1, 2, 3, 4, 5].map((starVal) => (
-                                <button
-                                    key={starVal}
-                                    type="button"
-                                    onClick={() => {
-                                        hapticSelection();
-                                        setExcitement(starVal);
-                                    }}
-                                    aria-label={`Calificar con ${starVal} estrellas`}
-                                    className="p-1.5 rounded-lg hover:bg-muted transition-colors active:scale-95 touch-manipulation min-h-11 min-w-11 flex items-center justify-center"
-                                >
-                                    <Star
-                                        className={`w-7 h-7 transition-colors ${
-                                            starVal <= excitement
-                                                ? 'fill-amber-400 text-amber-400'
-                                                : 'text-muted-foreground/40'
-                                        }`}
-                                    />
-                                </button>
-                            ))}
+                        <div className="flex items-center gap-1.5">
+                            <Label className="text-xs font-semibold">
+                                {t('addGame.excitement')} ({excitement} / 5)
+                            </Label>
+                            <FieldInfoButton
+                                label={t('addGame.excitement')}
+                                description={t('addGame.fieldInfo.excitement')}
+                            />
                         </div>
+                        <StarRatingInput
+                            value={excitement}
+                            onChange={setExcitement}
+                            ariaLabelPrefix={t('addGame.excitement')}
+                        />
+                        <p className="text-[11px] text-muted-foreground">
+                            {t('addGame.halfStarHint')}
+                        </p>
                     </div>
 
                     {/* Boolean Flags Switches */}
                     <div className="space-y-3 pt-2 border-t border-border">
                         <div className="flex items-center justify-between">
-                            <Label
-                                htmlFor="switch-dropped-edit"
-                                className="text-xs sm:text-sm font-medium cursor-pointer"
-                            >
-                                {t('addGame.dropped')}
-                            </Label>
+                            <div className="flex items-center gap-1.5">
+                                <Label
+                                    htmlFor="switch-dropped-edit"
+                                    className="text-xs sm:text-sm font-medium cursor-pointer"
+                                >
+                                    {t('addGame.dropped')}
+                                </Label>
+                                <FieldInfoButton
+                                    label={t('addGame.dropped')}
+                                    description={t('addGame.fieldInfo.dropped')}
+                                />
+                            </div>
                             <Switch
                                 id="switch-dropped-edit"
                                 checked={dropped}
@@ -481,12 +637,20 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                         </div>
 
                         <div className="flex items-center justify-between">
-                            <Label
-                                htmlFor="switch-beaten-edit"
-                                className="text-xs sm:text-sm font-medium cursor-pointer"
-                            >
-                                {t('addGame.beatenBefore')}
-                            </Label>
+                            <div className="flex items-center gap-1.5">
+                                <Label
+                                    htmlFor="switch-beaten-edit"
+                                    className="text-xs sm:text-sm font-medium cursor-pointer"
+                                >
+                                    {t('addGame.beatenBefore')}
+                                </Label>
+                                <FieldInfoButton
+                                    label={t('addGame.beatenBefore')}
+                                    description={t(
+                                        'addGame.fieldInfo.beatenBefore'
+                                    )}
+                                />
+                            </div>
                             <Switch
                                 id="switch-beaten-edit"
                                 checked={beatenBefore}
@@ -495,12 +659,20 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                         </div>
 
                         <div className="flex items-center justify-between">
-                            <Label
-                                htmlFor="switch-recommended-edit"
-                                className="text-xs sm:text-sm font-medium cursor-pointer"
-                            >
-                                {t('addGame.recommended')}
-                            </Label>
+                            <div className="flex items-center gap-1.5">
+                                <Label
+                                    htmlFor="switch-recommended-edit"
+                                    className="text-xs sm:text-sm font-medium cursor-pointer"
+                                >
+                                    {t('addGame.recommended')}
+                                </Label>
+                                <FieldInfoButton
+                                    label={t('addGame.recommended')}
+                                    description={t(
+                                        'addGame.fieldInfo.recommended'
+                                    )}
+                                />
+                            </div>
                             <Switch
                                 id="switch-recommended-edit"
                                 checked={recommended}
@@ -509,20 +681,26 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                         </div>
                     </div>
 
-                    {/* Notes Field */}
+                    {/* Notes Field (User-only) */}
                     <div className="space-y-1.5 pt-2 border-t border-border">
-                        <Label
-                            htmlFor="game-notes-edit"
-                            className="text-xs font-semibold"
-                        >
-                            {t('addGame.notes')}
-                        </Label>
+                        <div className="flex items-center gap-1.5">
+                            <Label
+                                htmlFor="game-notes-edit"
+                                className="text-xs font-semibold"
+                            >
+                                {t('addGame.notes')}
+                            </Label>
+                            <FieldInfoButton
+                                label={t('addGame.notes')}
+                                description={t('addGame.fieldInfo.notes')}
+                            />
+                        </div>
                         <textarea
                             id="game-notes-edit"
                             value={notes}
                             onChange={(e) => setNotes(e.target.value)}
                             rows={3}
-                            placeholder="Notas o impresiones sobre el juego..."
+                            placeholder={t('addGame.notesPlaceholder')}
                             className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                         />
                     </div>
@@ -582,7 +760,7 @@ const EditGameForm: React.FC<EditGameFormProps> = ({
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
-        </form>
+        </motion.form>
     );
 };
 

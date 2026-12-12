@@ -1,24 +1,36 @@
 # 🎮 Backlog Priority (Android & Web)
 
-A modern, mobile-first application designed to intelligently organize video game backlogs and eliminate gamer analysis paralysis through a personalized priority algorithm.
+A modern, mobile-first application designed to intelligently organize video game backlogs and eliminate gamer analysis paralysis through a **100% deterministic, zero-AI personalized priority algorithm**.
 
 Packaged as a native **Android** application using **Capacitor** with full web parity.
 
 - **Application Name**: Backlog Priority
 - **Android Package ID**: `com.pakatagames.backlogpriority`
+- **Business & Functional Spec**: See [PRODUCT_OVERVIEW.md](./PRODUCT_OVERVIEW.md)
+
+---
+
+## ✨ Key Capabilities
+
+- **100% Transparent Non-AI Priority Scoring (`0–10`)**: Ranks pending games deterministically using your personal `1–100` weights across half-star Excitement (`0.5–5.0`), Duration, Release Year, Critic & Steam Ratings, playthrough flags (`Dropped`, `Beaten Before`, `Recommended`), an interactive `AAA / AA / Indie` triangle mixer, and per-platform preferences.
+- **Dual Dashboard Spotlights**: Showcases both **"What to play next?"** (#1 ranked pending title) and **"Game of the Day"** (daily deterministic random pick to try today or update missing metadata).
+- **Bulk Library Import & Batch Metadata Enrichment**: Syncs public Steam libraries (with an in-app overlay shortcut to locate your 17-digit Steam ID), Playnite JSON exports, and CSV files — automatically deduplicating entries, enriching release years & review ratings, and assigning a separate import badge while keeping **Personal Notes** strictly for user notes.
+- **In-App HowLongToBeat Overlay Lookup**: Opens a floating browser tab (`@capacitor/browser` Chrome Custom Tabs on Android / popup overlay on Web) directly querying HowLongToBeat when calibrating game duration.
+- **Compact Catalog & Advanced Filter Drawer**: Zero-dead-space `2:3` box art cards paired with real-time name search and a mobile swipeable Bottom Sheet filtering by platform, priority/excitement ranges, hours, ratings, start/completion date ranges, and status flags.
+- **Per-Screen Onboarding**: Contextual screen guides explaining every view and our Zero-AI scoring model, with _"Don't show again"_ persisted per screen in Supabase (`user_preferences.onboarding_completed`).
 
 ---
 
 ## 🛠️ Technology Stack
 
 - **Frontend Core**: [React 19](https://react.dev/), [TypeScript](https://www.typescriptlang.org/), [Vite](https://vite.dev/)
-- **Mobile Container**: [Capacitor](https://capacitorjs.com/) (Target: Android `/android`)
-- **Design System**: [shadcn/ui](https://ui.shadcn.com/) + [Tailwind CSS v4](https://tailwindcss.com/)
+- **Mobile Container**: [Capacitor 8](https://capacitorjs.com/) (Target: Android `/android`, `@capacitor/browser`, `@capacitor/haptics`)
+- **Design System & Motion**: [shadcn/ui](https://ui.shadcn.com/) (`@base-ui/react`) + [Tailwind CSS v4](https://tailwindcss.com/) + [Motion](https://motion.dev/) (`motion/react`)
 - **Icons**: [Lucide React](https://lucide.dev/)
 - **Routing**: [TanStack Router](https://tanstack.com/router) (Strict, type-safe routing)
 - **Data Fetching & Cache**: [TanStack Query v5](https://tanstack.com/query)
 - **Global State**: [Zustand](https://zustand-demo.pmnd.rs/)
-- **Backend & Auth**: [Supabase](https://supabase.com/) (PostgreSQL, Row Level Security, Authentication)
+- **Backend & Auth**: [Supabase](https://supabase.com/) (PostgreSQL, Row Level Security, Authentication, `enrich-game` Edge Function)
 - **Testing**: [Vitest](https://vitest.dev/) & [React Testing Library](https://testing-library.com/)
 
 ---
@@ -41,6 +53,18 @@ npm install
 
 ```bash
 npm run dev
+```
+
+### Database Migrations & Edge Functions (Supabase)
+
+Apply the latest SQL schema migrations in the Supabase SQL Editor (or via Supabase CLI) and deploy the `enrich-game` Edge Function:
+
+```bash
+# Apply SQL migration in supabase/migrations/20261212000000_v2_backlog_enhancements.sql
+npx supabase db push
+
+# Deploy updated enrichment & Steam import Edge Function
+npx supabase functions deploy enrich-game
 ```
 
 ### Quality & Build Commands
