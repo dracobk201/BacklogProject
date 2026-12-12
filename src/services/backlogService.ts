@@ -7,18 +7,40 @@ import type {
 
 /**
  * Fetches all backlog games for the currently authenticated user.
+ * Paginates in chunks of 1,000 rows to avoid Supabase PostgREST's default max-rows cap.
+ *
+ * @returns Complete list of non-deleted BacklogItem records
  */
 export const getBacklog = async (): Promise<BacklogItem[]> => {
-    const { data, error } = await supabase
-        .from('backlog')
-        .select('*')
-        .is('deleted_at', null);
+    const pageSize = 1000;
+    const allItems: BacklogItem[] = [];
+    let from = 0;
+    let hasMore = true;
 
-    if (error) {
-        throw new Error(error.message);
+    while (hasMore) {
+        const to = from + pageSize - 1;
+        const { data, error } = await supabase
+            .from('backlog')
+            .select('*')
+            .is('deleted_at', null)
+            .order('id', { ascending: true })
+            .range(from, to);
+
+        if (error) {
+            throw new Error(error.message);
+        }
+
+        const pageItems = (data ?? []) as BacklogItem[];
+        allItems.push(...pageItems);
+
+        if (pageItems.length < pageSize) {
+            hasMore = false;
+        } else {
+            from += pageSize;
+        }
     }
 
-    return data as BacklogItem[];
+    return allItems;
 };
 
 /**
