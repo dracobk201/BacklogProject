@@ -29,4 +29,3 @@ export const useStatusBarSync = (theme: string): void => {
         updateStatusBar();
     }, [theme]);
 };
-

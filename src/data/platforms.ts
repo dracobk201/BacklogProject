@@ -341,3 +341,25 @@ export const getPlatformCascaderPath = (
     }
     return [consoleId];
 };
+
+/**
+ * Resolves an internal platform/console ID (e.g. 'pc_steam') into its human-readable
+ * display name (e.g. 'Steam').
+ *
+ * @param consoleId - Internal console ID
+ * @param fallback - Optional fallback label when ID is null or unrecognized
+ * @returns Human-readable platform name
+ */
+export const getPlatformNameById = (
+    consoleId: string | null | undefined,
+    fallback = 'Unknown Platform'
+): string => {
+    if (!consoleId) return fallback;
+    for (const company of platformsData) {
+        const found = company.consoles.find((c) => c.id === consoleId);
+        if (found) {
+            return found.name;
+        }
+    }
+    return fallback;
+};

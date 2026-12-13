@@ -15,13 +15,16 @@ export const useAndroidBackButton = (): void => {
         if (!Capacitor.isNativePlatform()) return;
 
         const setupListener = async () => {
-            const handle = await App.addListener('backButton', ({ canGoBack }) => {
-                if (location.pathname === '/' || !canGoBack) {
-                    App.exitApp();
-                } else {
-                    router.history.back();
+            const handle = await App.addListener(
+                'backButton',
+                ({ canGoBack }) => {
+                    if (location.pathname === '/' || !canGoBack) {
+                        App.exitApp();
+                    } else {
+                        router.history.back();
+                    }
                 }
-            });
+            );
 
             return handle;
         };
@@ -33,4 +36,3 @@ export const useAndroidBackButton = (): void => {
         };
     }, [router, location.pathname]);
 };
-

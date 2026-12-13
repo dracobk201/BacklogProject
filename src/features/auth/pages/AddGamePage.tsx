@@ -7,18 +7,23 @@ import {
     Gamepad2,
     Search,
     Loader2,
-    Star,
     Plus,
     X,
-    Sparkles
+    Sparkles,
+    Download,
+    ArrowRight,
+    Clock,
+    ExternalLink
 } from 'lucide-react';
+import { motion } from 'motion/react';
 import { platformsData } from '../../../data/platforms';
 import {
     searchGamesFromIGDB,
     getEnrichedGameData
 } from '../../../services/gameApiService';
 import { addGameToBacklog } from '../../../services/backlogService';
-import { hapticNotification, hapticSelection } from '../../../utils/haptics';
+import { hapticNotification } from '../../../utils/haptics';
+import { openHowLongToBeatOverlay } from '../../../utils/browser';
 import { NotificationType } from '@capacitor/haptics';
 import type {
     GameStatus,
@@ -26,15 +31,11 @@ import type {
     OpenCriticResults
 } from '../../../types/addGame.types';
 import type { BacklogItem } from '../../../types/database.types';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle
-} from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { FieldInfoButton } from '@/components/ui/field-info';
 import {
     Select,
     SelectContent,
@@ -45,6 +46,8 @@ import {
     SelectValue
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { StarRatingInput } from '../components/StarRatingInput';
+import { ScreenOnboarding } from '../../core/components/ScreenOnboarding';
 
 export interface AddGamePageProps {
     className?: string;
@@ -52,7 +55,8 @@ export interface AddGamePageProps {
 
 /**
  * Add Game Page.
- * Allows searching IGDB/OpenCritic, enriching game data, and adding titles to the user's backlog.
+ * Allows searching IGDB/OpenCritic, enriching game data, looking up duration on HowLongToBeat,
+ * setting half-star excitement, and adding titles to the user's backlog.
  */
 const AddGamePage: React.FC<AddGamePageProps> = ({ className = '' }) => {
     const { t } = useTranslation();
@@ -101,12 +105,29 @@ const AddGamePage: React.FC<AddGamePageProps> = ({ className = '' }) => {
     });
 
     const enrichGameMutation = useMutation({
-        mutationFn: ({ gameId, gameTitle }: { gameId: string; gameTitle: string }) =>
-            getEnrichedGameData(gameId, gameTitle),
+        mutationFn: ({
+            gameId,
+            gameTitle
+        }: {
+            gameId: string;
+            gameTitle: string;
+        }) => getEnrichedGameData(gameId, gameTitle),
         onSuccess: (enriched, { gameId }) => {
-            if (enriched.rating) setRating(enriched.rating);
-            if (enriched.steam_rating) setSteamRating(enriched.steam_rating);
-            if (enriched.length_hours) setLengthHours(enriched.length_hours);
+            if (enriched.rating !== null && enriched.rating !== undefined) {
+                setRating(enriched.rating);
+            }
+            if (
+                enriched.steam_rating !== null &&
+                enriched.steam_rating !== undefined
+            ) {
+                setSteamRating(enriched.steam_rating);
+            }
+            if (
+                enriched.length_hours !== null &&
+                enriched.length_hours !== undefined
+            ) {
+                setLengthHours(enriched.length_hours);
+            }
 
             setSelectedGameMeta((prev) => ({
                 ...prev,
@@ -119,7 +140,7 @@ const AddGamePage: React.FC<AddGamePageProps> = ({ className = '' }) => {
     const addGameMutation = useMutation({
         mutationFn: addGameToBacklog,
         onSuccess: () => {
-            hapticNotification(NotificationType.Success);
+            void hapticNotification(NotificationType.Success);
             toast.success(t('addGame.successAdded'));
             queryClient.invalidateQueries({ queryKey: ['backlog'] });
             navigate({ to: '/games' });
@@ -199,12 +220,15 @@ const AddGamePage: React.FC<AddGamePageProps> = ({ className = '' }) => {
             game_type: (gameType as GameType) || null,
             status: (status as GameStatus) || 'pending',
             start_date: startDate ? new Date(startDate).toISOString() : null,
-            completion_date: completionDate ? new Date(completionDate).toISOString() : null,
+            completion_date: completionDate
+                ? new Date(completionDate).toISOString()
+                : null,
             excitement,
             dropped,
             beaten_before: beatenBefore,
             recommended,
             notes: notes.trim() || null,
+            import_source: null,
             game_id: generatedGameId,
             steam_app_id: selectedGameMeta.steam_app_id || null,
             deleted_at: null
@@ -214,15 +238,50 @@ const AddGamePage: React.FC<AddGamePageProps> = ({ className = '' }) => {
     };
 
     return (
-        <form onSubmit={handleSubmit} className={`space-y-6 max-w-2xl mx-auto py-2 pb-12 ${className}`}>
-            <div>
-                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-                    {t('addGame.title')}
-                </h1>
-                <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-                    {t('addGame.subtitle')}
-                </p>
+        <motion.form
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25 }}
+            onSubmit={handleSubmit}
+            className={`space-y-6 max-w-2xl mx-auto py-2 pb-12 ${className}`}
+        >
+            <div className="flex items-start justify-between gap-3">
+                <div>
+                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+                        {t('addGame.title')}
+                    </h1>
+                    <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+                        {t('addGame.subtitle')}
+                    </p>
+                </div>
+                <ScreenOnboarding screen="game_form" />
             </div>
+
+            {/* Bulk Import Shortcut Banner */}
+            <Card className="border-primary/25 bg-primary/5 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl shadow-xs">
+                <div className="flex items-start sm:items-center space-x-3">
+                    <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                        <Download className="w-5 h-5" />
+                    </div>
+                    <div>
+                        <h3 className="text-sm font-semibold text-foreground">
+                            {t('addGame.importBannerTitle')}
+                        </h3>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                            {t('addGame.importBannerDesc')}
+                        </p>
+                    </div>
+                </div>
+                <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => navigate({ to: '/games/import' })}
+                    className="min-h-11 shrink-0 text-xs font-semibold self-stretch sm:self-auto"
+                >
+                    {t('addGame.goToImports')}
+                    <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
+                </Button>
+            </Card>
 
             <Card className="border-border">
                 <CardHeader className="pb-3">
@@ -235,21 +294,35 @@ const AddGamePage: React.FC<AddGamePageProps> = ({ className = '' }) => {
                 <CardContent className="space-y-4">
                     {/* Game Search / Title Field */}
                     <div className="space-y-1.5 relative">
-                        <Label htmlFor="game-name" className="text-xs font-semibold">
-                            {t('addGame.gameName')} *
-                        </Label>
+                        <div className="flex items-center gap-1.5">
+                            <Label
+                                htmlFor="game-name"
+                                className="text-xs font-semibold"
+                            >
+                                {t('addGame.gameName')} *
+                            </Label>
+                            <FieldInfoButton
+                                label={t('addGame.gameName')}
+                                description={t('addGame.fieldInfo.gameName')}
+                            />
+                        </div>
                         <div className="relative">
                             <Input
                                 id="game-name"
                                 value={titleInput}
-                                onChange={(e) => handleSearchChange(e.target.value)}
-                                onFocus={() => searchResults.length > 0 && setShowSuggestions(true)}
+                                onChange={(e) =>
+                                    handleSearchChange(e.target.value)
+                                }
+                                onFocus={() =>
+                                    searchResults.length > 0 &&
+                                    setShowSuggestions(true)
+                                }
                                 placeholder={t('addGame.typeGamePlaceholder')}
                                 className="min-h-11 pr-10 text-sm"
                                 autoComplete="off"
                             />
                             <div className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground">
-                                {isSearching ? (
+                                {isSearching || enrichGameMutation.isPending ? (
                                     <Loader2 className="w-4 h-4 animate-spin text-primary" />
                                 ) : (
                                     <Search className="w-4 h-4" />
@@ -263,7 +336,9 @@ const AddGamePage: React.FC<AddGamePageProps> = ({ className = '' }) => {
                                 {searchResults.map((result) => (
                                     <div
                                         key={result.game_id}
-                                        onClick={() => handleSelectSuggestion(result)}
+                                        onClick={() =>
+                                            handleSelectSuggestion(result)
+                                        }
                                         className="flex items-center space-x-3 p-2.5 hover:bg-muted/50 cursor-pointer transition-colors touch-manipulation"
                                     >
                                         {result.cover_url ? (
@@ -322,9 +397,15 @@ const AddGamePage: React.FC<AddGamePageProps> = ({ className = '' }) => {
 
                     {/* Platform Selector */}
                     <div className="space-y-1.5">
-                        <Label className="text-xs font-semibold">
-                            {t('addGame.platform')} *
-                        </Label>
+                        <div className="flex items-center gap-1.5">
+                            <Label className="text-xs font-semibold">
+                                {t('addGame.platform')} *
+                            </Label>
+                            <FieldInfoButton
+                                label={t('addGame.platform')}
+                                description={t('addGame.fieldInfo.platform')}
+                            />
+                        </div>
                         <Select
                             value={platform}
                             onValueChange={(val) => {
@@ -332,7 +413,9 @@ const AddGamePage: React.FC<AddGamePageProps> = ({ className = '' }) => {
                             }}
                         >
                             <SelectTrigger className="min-h-11">
-                                <SelectValue placeholder={t('addGame.platformRequired')} />
+                                <SelectValue
+                                    placeholder={t('addGame.platformRequired')}
+                                />
                             </SelectTrigger>
                             <SelectContent className="max-h-72">
                                 {platformsData.map((company) => (
@@ -354,14 +437,26 @@ const AddGamePage: React.FC<AddGamePageProps> = ({ className = '' }) => {
                     {/* Numerical Stats Row */}
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         <div className="space-y-1">
-                            <Label className="text-xs font-medium">
-                                {t('addGame.releaseYear')}
-                            </Label>
+                            <div className="flex items-center gap-1">
+                                <Label className="text-xs font-medium truncate">
+                                    {t('addGame.releaseYear')}
+                                </Label>
+                                <FieldInfoButton
+                                    label={t('addGame.releaseYear')}
+                                    description={t(
+                                        'addGame.fieldInfo.releaseYear'
+                                    )}
+                                />
+                            </div>
                             <Input
                                 type="number"
                                 value={releaseYear}
                                 onChange={(e) =>
-                                    setReleaseYear(e.target.value ? parseInt(e.target.value, 10) : '')
+                                    setReleaseYear(
+                                        e.target.value
+                                            ? parseInt(e.target.value, 10)
+                                            : ''
+                                    )
                                 }
                                 placeholder="2024"
                                 className="min-h-11"
@@ -369,14 +464,28 @@ const AddGamePage: React.FC<AddGamePageProps> = ({ className = '' }) => {
                         </div>
 
                         <div className="space-y-1">
-                            <Label className="text-xs font-medium">
-                                {t('addGame.lengthHours')}
-                            </Label>
+                            <div className="flex items-center gap-1">
+                                <Label className="text-xs font-medium truncate">
+                                    {t('addGame.lengthHours')}
+                                </Label>
+                                <FieldInfoButton
+                                    label={t('addGame.lengthHours')}
+                                    description={t(
+                                        'addGame.fieldInfo.lengthHours'
+                                    )}
+                                />
+                            </div>
                             <Input
                                 type="number"
+                                step="0.5"
+                                min="0"
                                 value={lengthHours}
                                 onChange={(e) =>
-                                    setLengthHours(e.target.value ? parseFloat(e.target.value) : '')
+                                    setLengthHours(
+                                        e.target.value
+                                            ? parseFloat(e.target.value)
+                                            : ''
+                                    )
                                 }
                                 placeholder="15"
                                 className="min-h-11"
@@ -384,14 +493,28 @@ const AddGamePage: React.FC<AddGamePageProps> = ({ className = '' }) => {
                         </div>
 
                         <div className="space-y-1">
-                            <Label className="text-xs font-medium truncate">
-                                {t('addGame.ratingOpencritic')}
-                            </Label>
+                            <div className="flex items-center gap-1">
+                                <Label className="text-xs font-medium truncate">
+                                    {t('addGame.ratingOpencritic')}
+                                </Label>
+                                <FieldInfoButton
+                                    label={t('addGame.ratingOpencritic')}
+                                    description={t(
+                                        'addGame.fieldInfo.ratingOpencritic'
+                                    )}
+                                />
+                            </div>
                             <Input
                                 type="number"
+                                min="0"
+                                max="100"
                                 value={rating}
                                 onChange={(e) =>
-                                    setRating(e.target.value ? parseFloat(e.target.value) : '')
+                                    setRating(
+                                        e.target.value
+                                            ? parseFloat(e.target.value)
+                                            : ''
+                                    )
                                 }
                                 placeholder="85"
                                 className="min-h-11"
@@ -399,14 +522,28 @@ const AddGamePage: React.FC<AddGamePageProps> = ({ className = '' }) => {
                         </div>
 
                         <div className="space-y-1">
-                            <Label className="text-xs font-medium">
-                                {t('addGame.steamRating')}
-                            </Label>
+                            <div className="flex items-center gap-1">
+                                <Label className="text-xs font-medium truncate">
+                                    {t('addGame.steamRating')}
+                                </Label>
+                                <FieldInfoButton
+                                    label={t('addGame.steamRating')}
+                                    description={t(
+                                        'addGame.fieldInfo.steamRating'
+                                    )}
+                                />
+                            </div>
                             <Input
                                 type="number"
+                                min="0"
+                                max="100"
                                 value={steamRating}
                                 onChange={(e) =>
-                                    setSteamRating(e.target.value ? parseFloat(e.target.value) : '')
+                                    setSteamRating(
+                                        e.target.value
+                                            ? parseFloat(e.target.value)
+                                            : ''
+                                    )
                                 }
                                 placeholder="90"
                                 className="min-h-11"
@@ -414,12 +551,40 @@ const AddGamePage: React.FC<AddGamePageProps> = ({ className = '' }) => {
                         </div>
                     </div>
 
+                    {/* HowLongToBeat Overlay Helper (#5) */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-muted/40 border border-border text-xs">
+                        <div className="flex items-start sm:items-center gap-2 text-muted-foreground">
+                            <Clock className="w-4 h-4 text-primary shrink-0 mt-0.5 sm:mt-0" />
+                            <span>{t('addGame.hltbHelperText')}</span>
+                        </div>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                                void openHowLongToBeatOverlay(titleInput)
+                            }
+                            className="min-h-10 text-xs font-semibold shrink-0"
+                        >
+                            <span>{t('addGame.checkHltbBtn')}</span>
+                            <ExternalLink className="w-3.5 h-3.5 ml-1.5" />
+                        </Button>
+                    </div>
+
                     {/* Game Type & Status */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                         <div className="space-y-1.5">
-                            <Label className="text-xs font-semibold">
-                                {t('addGame.gameType')}
-                            </Label>
+                            <div className="flex items-center gap-1.5">
+                                <Label className="text-xs font-semibold">
+                                    {t('addGame.gameType')}
+                                </Label>
+                                <FieldInfoButton
+                                    label={t('addGame.gameType')}
+                                    description={t(
+                                        'addGame.fieldInfo.gameType'
+                                    )}
+                                />
+                            </div>
                             <Select
                                 value={gameType}
                                 onValueChange={(val) => {
@@ -438,9 +603,15 @@ const AddGamePage: React.FC<AddGamePageProps> = ({ className = '' }) => {
                         </div>
 
                         <div className="space-y-1.5">
-                            <Label className="text-xs font-semibold">
-                                {t('addGame.status')}
-                            </Label>
+                            <div className="flex items-center gap-1.5">
+                                <Label className="text-xs font-semibold">
+                                    {t('addGame.status')}
+                                </Label>
+                                <FieldInfoButton
+                                    label={t('addGame.status')}
+                                    description={t('addGame.fieldInfo.status')}
+                                />
+                            </div>
                             <Select
                                 value={status}
                                 onValueChange={(val) => {
@@ -451,10 +622,18 @@ const AddGamePage: React.FC<AddGamePageProps> = ({ className = '' }) => {
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="pending">{t('addGame.statusPending')}</SelectItem>
-                                    <SelectItem value="playing">{t('addGame.statusPlaying')}</SelectItem>
-                                    <SelectItem value="completed">{t('addGame.statusCompleted')}</SelectItem>
-                                    <SelectItem value="dropped">{t('addGame.statusDropped')}</SelectItem>
+                                    <SelectItem value="pending">
+                                        {t('addGame.statusPending')}
+                                    </SelectItem>
+                                    <SelectItem value="playing">
+                                        {t('addGame.statusPlaying')}
+                                    </SelectItem>
+                                    <SelectItem value="completed">
+                                        {t('addGame.statusCompleted')}
+                                    </SelectItem>
+                                    <SelectItem value="dropped">
+                                        {t('addGame.statusDropped')}
+                                    </SelectItem>
                                 </SelectContent>
                             </Select>
                         </div>
@@ -463,9 +642,17 @@ const AddGamePage: React.FC<AddGamePageProps> = ({ className = '' }) => {
                     {/* Dates */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                         <div className="space-y-1">
-                            <Label className="text-xs font-medium">
-                                {t('addGame.startDate')}
-                            </Label>
+                            <div className="flex items-center gap-1.5">
+                                <Label className="text-xs font-medium">
+                                    {t('addGame.startDate')}
+                                </Label>
+                                <FieldInfoButton
+                                    label={t('addGame.startDate')}
+                                    description={t(
+                                        'addGame.fieldInfo.startDate'
+                                    )}
+                                />
+                            </div>
                             <Input
                                 type="date"
                                 value={startDate}
@@ -475,53 +662,64 @@ const AddGamePage: React.FC<AddGamePageProps> = ({ className = '' }) => {
                         </div>
 
                         <div className="space-y-1">
-                            <Label className="text-xs font-medium">
-                                {t('addGame.completionDate')}
-                            </Label>
+                            <div className="flex items-center gap-1.5">
+                                <Label className="text-xs font-medium">
+                                    {t('addGame.completionDate')}
+                                </Label>
+                                <FieldInfoButton
+                                    label={t('addGame.completionDate')}
+                                    description={t(
+                                        'addGame.fieldInfo.completionDate'
+                                    )}
+                                />
+                            </div>
                             <Input
                                 type="date"
                                 value={completionDate}
-                                onChange={(e) => setCompletionDate(e.target.value)}
+                                onChange={(e) =>
+                                    setCompletionDate(e.target.value)
+                                }
                                 className="min-h-11"
                             />
                         </div>
                     </div>
 
-                    {/* Excitement Star Rating */}
+                    {/* Excitement Half-Star Rating (#6) */}
                     <div className="space-y-1.5 pt-2">
-                        <Label className="text-xs font-semibold">
-                            {t('addGame.excitement')} ({excitement} / 5)
-                        </Label>
-                        <div className="flex items-center space-x-2 py-1">
-                            {[1, 2, 3, 4, 5].map((starVal) => (
-                                <button
-                                    key={starVal}
-                                    type="button"
-                                    onClick={() => {
-                                        hapticSelection();
-                                        setExcitement(starVal);
-                                    }}
-                                    aria-label={`Calificar con ${starVal} estrellas`}
-                                    className="p-1.5 rounded-lg hover:bg-muted transition-colors active:scale-95 touch-manipulation min-h-11 min-w-11 flex items-center justify-center"
-                                >
-                                    <Star
-                                        className={`w-7 h-7 transition-colors ${
-                                            starVal <= excitement
-                                                ? 'fill-amber-400 text-amber-400'
-                                                : 'text-muted-foreground/40'
-                                        }`}
-                                    />
-                                </button>
-                            ))}
+                        <div className="flex items-center gap-1.5">
+                            <Label className="text-xs font-semibold">
+                                {t('addGame.excitement')} ({excitement} / 5)
+                            </Label>
+                            <FieldInfoButton
+                                label={t('addGame.excitement')}
+                                description={t('addGame.fieldInfo.excitement')}
+                            />
                         </div>
+                        <StarRatingInput
+                            value={excitement}
+                            onChange={setExcitement}
+                            ariaLabelPrefix={t('addGame.excitement')}
+                        />
+                        <p className="text-[11px] text-muted-foreground">
+                            {t('addGame.halfStarHint')}
+                        </p>
                     </div>
 
                     {/* Boolean Flags Switches */}
                     <div className="space-y-3 pt-2 border-t border-border">
                         <div className="flex items-center justify-between">
-                            <Label htmlFor="switch-dropped" className="text-xs sm:text-sm font-medium cursor-pointer">
-                                {t('addGame.dropped')}
-                            </Label>
+                            <div className="flex items-center gap-1.5">
+                                <Label
+                                    htmlFor="switch-dropped"
+                                    className="text-xs sm:text-sm font-medium cursor-pointer"
+                                >
+                                    {t('addGame.dropped')}
+                                </Label>
+                                <FieldInfoButton
+                                    label={t('addGame.dropped')}
+                                    description={t('addGame.fieldInfo.dropped')}
+                                />
+                            </div>
                             <Switch
                                 id="switch-dropped"
                                 checked={dropped}
@@ -530,9 +728,20 @@ const AddGamePage: React.FC<AddGamePageProps> = ({ className = '' }) => {
                         </div>
 
                         <div className="flex items-center justify-between">
-                            <Label htmlFor="switch-beaten" className="text-xs sm:text-sm font-medium cursor-pointer">
-                                {t('addGame.beatenBefore')}
-                            </Label>
+                            <div className="flex items-center gap-1.5">
+                                <Label
+                                    htmlFor="switch-beaten"
+                                    className="text-xs sm:text-sm font-medium cursor-pointer"
+                                >
+                                    {t('addGame.beatenBefore')}
+                                </Label>
+                                <FieldInfoButton
+                                    label={t('addGame.beatenBefore')}
+                                    description={t(
+                                        'addGame.fieldInfo.beatenBefore'
+                                    )}
+                                />
+                            </div>
                             <Switch
                                 id="switch-beaten"
                                 checked={beatenBefore}
@@ -541,9 +750,20 @@ const AddGamePage: React.FC<AddGamePageProps> = ({ className = '' }) => {
                         </div>
 
                         <div className="flex items-center justify-between">
-                            <Label htmlFor="switch-recommended" className="text-xs sm:text-sm font-medium cursor-pointer">
-                                {t('addGame.recommended')}
-                            </Label>
+                            <div className="flex items-center gap-1.5">
+                                <Label
+                                    htmlFor="switch-recommended"
+                                    className="text-xs sm:text-sm font-medium cursor-pointer"
+                                >
+                                    {t('addGame.recommended')}
+                                </Label>
+                                <FieldInfoButton
+                                    label={t('addGame.recommended')}
+                                    description={t(
+                                        'addGame.fieldInfo.recommended'
+                                    )}
+                                />
+                            </div>
                             <Switch
                                 id="switch-recommended"
                                 checked={recommended}
@@ -552,17 +772,26 @@ const AddGamePage: React.FC<AddGamePageProps> = ({ className = '' }) => {
                         </div>
                     </div>
 
-                    {/* Notes Field */}
+                    {/* Notes Field (User-only) */}
                     <div className="space-y-1.5 pt-2 border-t border-border">
-                        <Label htmlFor="game-notes" className="text-xs font-semibold">
-                            {t('addGame.notes')}
-                        </Label>
+                        <div className="flex items-center gap-1.5">
+                            <Label
+                                htmlFor="game-notes"
+                                className="text-xs font-semibold"
+                            >
+                                {t('addGame.notes')}
+                            </Label>
+                            <FieldInfoButton
+                                label={t('addGame.notes')}
+                                description={t('addGame.fieldInfo.notes')}
+                            />
+                        </div>
                         <textarea
                             id="game-notes"
                             value={notes}
                             onChange={(e) => setNotes(e.target.value)}
                             rows={3}
-                            placeholder="Notas o impresiones sobre el juego..."
+                            placeholder={t('addGame.notesPlaceholder')}
                             className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                         />
                     </div>
@@ -588,7 +817,7 @@ const AddGamePage: React.FC<AddGamePageProps> = ({ className = '' }) => {
                     {t('addGame.submit')}
                 </Button>
             </div>
-        </form>
+        </motion.form>
     );
 };
 

@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -9,8 +9,11 @@ import {
     Plus,
     Sparkles,
     ArrowRight,
-    Play
+    Play,
+    Download,
+    Dices
 } from 'lucide-react';
+import { motion } from 'motion/react';
 import {
     Card,
     CardContent,
@@ -19,12 +22,14 @@ import {
     CardTitle
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import {
     getBacklog,
     getUserScoringWeights
 } from '../../../services/backlogService';
 import { calculateCustomPriority } from '../../../utils/priorityCalculator';
+import { FeaturedGameCard } from '../components/FeaturedGameCard';
+import GameDetailsModal from '../../auth/components/GameDetailsModal';
+import { ScreenOnboarding } from '../../core/components/ScreenOnboarding';
 import type { BacklogItem } from '../../../types/database.types';
 
 export interface DashboardPageProps {
@@ -32,13 +37,32 @@ export interface DashboardPageProps {
 }
 
 /**
+ * Computes a deterministic daily numeric hash from the current local calendar date
+ * so "Game of the Day" stays consistent throughout the day unless manually shuffled.
+ */
+const getDailyDateHash = (): number => {
+    const now = new Date();
+    const dateKey = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+    let hash = 0;
+    for (let i = 0; i < dateKey.length; i++) {
+        hash = (hash * 31 + dateKey.charCodeAt(i)) >>> 0;
+    }
+    return hash;
+};
+
+/**
  * Main Dashboard Page.
- * Displays quick backlog statistics, smart recommendations based on the priority algorithm,
- * and quick access to core game management actions.
+ * Displays quick backlog statistics, "What to play next?" top priority showcase,
+ * "Game of the Day" daily random spotlight, and quick navigation actions.
  */
 const DashboardPage: React.FC<DashboardPageProps> = ({ className = '' }) => {
     const { t } = useTranslation();
     const navigate = useNavigate();
+
+    const [shuffleOffset, setShuffleOffset] = useState(0);
+    const [inspectedGame, setInspectedGame] = useState<BacklogItem | null>(
+        null
+    );
 
     const { data: games = [], isLoading: isLoadingGames } = useQuery({
         queryKey: ['backlog'],
@@ -60,20 +84,25 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ className = '' }) => {
             (g) => g.status?.toLowerCase() === 'completed' || g.completion_date
         ).length;
         const pending = games.filter(
-            (g) => !g.completion_date && g.status?.toLowerCase() !== 'completed' && g.status?.toLowerCase() !== 'playing'
+            (g) =>
+                !g.completion_date &&
+                g.status?.toLowerCase() !== 'completed' &&
+                g.status?.toLowerCase() !== 'playing'
         ).length;
 
         return { total, playing, completed, pending };
     }, [games]);
 
-    // Compute recommended next game
-    const topRecommendedGame = useMemo<BacklogItem | null>(() => {
-        const eligibleGames = games.filter(
+    // Eligible uncompleted games
+    const eligibleGames = useMemo(() => {
+        return games.filter(
             (g) => !g.completion_date && g.status?.toLowerCase() !== 'completed'
         );
+    }, [games]);
 
+    // Compute #1 recommended next game
+    const topRecommendedGame = useMemo<BacklogItem | null>(() => {
         if (eligibleGames.length === 0) return null;
-
         if (!weights) return eligibleGames[0];
 
         const sorted = [...eligibleGames].sort((a, b) => {
@@ -83,19 +112,88 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ className = '' }) => {
         });
 
         return sorted[0];
-    }, [games, weights]);
+    }, [eligibleGames, weights]);
+
+    // Compute "Game of the Day" (excludes topRecommendedGame if 2+ games exist so both spotlights differ)
+    const gameOfTheDay = useMemo<BacklogItem | null>(() => {
+        const pool =
+            eligibleGames.length > 1 && topRecommendedGame
+                ? eligibleGames.filter((g) => g.id !== topRecommendedGame.id)
+                : eligibleGames.length > 0
+                  ? eligibleGames
+                  : games;
+
+        if (pool.length === 0) return null;
+
+        const index = (getDailyDateHash() + shuffleOffset) % pool.length;
+        return pool[index];
+    }, [eligibleGames, games, topRecommendedGame, shuffleOffset]);
+
+    const topPriorityScore = useMemo(() => {
+        if (!topRecommendedGame || !weights) return null;
+        return calculateCustomPriority(topRecommendedGame, weights);
+    }, [topRecommendedGame, weights]);
+
+    const gameOfTheDayScore = useMemo(() => {
+        if (!gameOfTheDay || !weights) return null;
+        return calculateCustomPriority(gameOfTheDay, weights);
+    }, [gameOfTheDay, weights]);
+
+    const handleEditGame = (gameId: string) => {
+        setInspectedGame(null);
+        navigate({ to: `/games/edit-game/${gameId}` });
+    };
+
+    const metricCards = [
+        {
+            label: t('dashboard.totalGames'),
+            value: isLoadingGames ? '-' : stats.total,
+            valueClass: '',
+            subLabel: t('dashboard.registered'),
+            icon: <Gamepad2 className="w-3.5 h-3.5 mr-1" />
+        },
+        {
+            label: t('addGame.statusPlaying'),
+            value: isLoadingGames ? '-' : stats.playing,
+            valueClass: 'text-primary',
+            subLabel: t('dashboard.inProgress'),
+            icon: <Play className="w-3.5 h-3.5 mr-1 text-primary" />
+        },
+        {
+            label: t('addGame.statusCompleted'),
+            value: isLoadingGames ? '-' : stats.completed,
+            valueClass: 'text-green-500',
+            subLabel: t('dashboard.finished'),
+            icon: <Trophy className="w-3.5 h-3.5 mr-1 text-green-500" />
+        },
+        {
+            label: t('addGame.statusPending'),
+            value: isLoadingGames ? '-' : stats.pending,
+            valueClass: 'text-amber-500',
+            subLabel: t('dashboard.waiting'),
+            icon: <Clock className="w-3.5 h-3.5 mr-1 text-amber-500" />
+        }
+    ];
 
     return (
-        <div className={`space-y-6 ${className}`}>
+        <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25 }}
+            className={`space-y-6 ${className}`}
+        >
             {/* Header Greeting */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div>
-                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-                        {t('appLayout.dashboard')}
-                    </h1>
-                    <p className="text-sm text-muted-foreground mt-0.5">
-                        {t('dashboard.subtitle')}
-                    </p>
+                <div className="flex items-start justify-between sm:justify-start gap-2">
+                    <div>
+                        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+                            {t('appLayout.dashboard')}
+                        </h1>
+                        <p className="text-sm text-muted-foreground mt-0.5">
+                            {t('dashboard.subtitle')}
+                        </p>
+                    </div>
+                    <ScreenOnboarding screen="dashboard" />
                 </div>
 
                 <Button
@@ -109,204 +207,144 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ className = '' }) => {
 
             {/* Quick Metrics */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-                <Card className="border-border">
-                    <CardHeader className="p-4 pb-2">
-                        <CardDescription className="text-xs font-medium">
-                            {t('dashboard.totalGames')}
-                        </CardDescription>
-                        <CardTitle className="text-2xl font-bold">
-                            {isLoadingGames ? '-' : stats.total}
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent className="p-4 pt-0">
-                        <div className="flex items-center text-xs text-muted-foreground">
-                            <Gamepad2 className="w-3.5 h-3.5 mr-1" />
-                            <span>{t('dashboard.registered')}</span>
-                        </div>
-                    </CardContent>
-                </Card>
-
-                <Card className="border-border">
-                    <CardHeader className="p-4 pb-2">
-                        <CardDescription className="text-xs font-medium">
-                            {t('addGame.statusPlaying')}
-                        </CardDescription>
-                        <CardTitle className="text-2xl font-bold text-primary">
-                            {isLoadingGames ? '-' : stats.playing}
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent className="p-4 pt-0">
-                        <div className="flex items-center text-xs text-muted-foreground">
-                            <Play className="w-3.5 h-3.5 mr-1 text-primary" />
-                            <span>{t('dashboard.inProgress')}</span>
-                        </div>
-                    </CardContent>
-                </Card>
-
-                <Card className="border-border">
-                    <CardHeader className="p-4 pb-2">
-                        <CardDescription className="text-xs font-medium">
-                            {t('addGame.statusCompleted')}
-                        </CardDescription>
-                        <CardTitle className="text-2xl font-bold text-green-500">
-                            {isLoadingGames ? '-' : stats.completed}
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent className="p-4 pt-0">
-                        <div className="flex items-center text-xs text-muted-foreground">
-                            <Trophy className="w-3.5 h-3.5 mr-1 text-green-500" />
-                            <span>{t('dashboard.finished')}</span>
-                        </div>
-                    </CardContent>
-                </Card>
-
-                <Card className="border-border">
-                    <CardHeader className="p-4 pb-2">
-                        <CardDescription className="text-xs font-medium">
-                            {t('addGame.statusPending')}
-                        </CardDescription>
-                        <CardTitle className="text-2xl font-bold text-amber-500">
-                            {isLoadingGames ? '-' : stats.pending}
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent className="p-4 pt-0">
-                        <div className="flex items-center text-xs text-muted-foreground">
-                            <Clock className="w-3.5 h-3.5 mr-1 text-amber-500" />
-                            <span>{t('dashboard.waiting')}</span>
-                        </div>
-                    </CardContent>
-                </Card>
+                {metricCards.map((m, idx) => (
+                    <motion.div
+                        key={m.label}
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.22, delay: idx * 0.04 }}
+                    >
+                        <Card className="border-border p-0 gap-0">
+                            <CardHeader className="p-4 pb-1.5">
+                                <CardDescription className="text-xs font-medium">
+                                    {m.label}
+                                </CardDescription>
+                                <CardTitle
+                                    className={`text-2xl font-bold ${m.valueClass}`}
+                                >
+                                    {m.value}
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="p-4 pt-0">
+                                <div className="flex items-center text-xs text-muted-foreground">
+                                    {m.icon}
+                                    <span>{m.subLabel}</span>
+                                </div>
+                            </CardContent>
+                        </Card>
+                    </motion.div>
+                ))}
             </div>
 
-            {/* Smart Algorithm Top Recommendation */}
-            <Card className="border-primary/30 bg-card/60 backdrop-blur shadow-sm relative overflow-hidden">
-                <div className="absolute top-0 right-0 p-4 opacity-10 pointer-events-none">
-                    <Sparkles className="w-32 h-32" />
-                </div>
+            {/* Dual Hero Spotlights: What to Play Next? (#12) & Game of the Day (#11) */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5 items-stretch">
+                <FeaturedGameCard
+                    badgeText={t('dashboard.smartRecommendation')}
+                    badgeIcon={<Sparkles className="w-3 h-3 mr-1" />}
+                    title={t('dashboard.whatToPlayNext')}
+                    description={t('dashboard.recommendationExplanation')}
+                    game={topRecommendedGame}
+                    priorityScore={topPriorityScore}
+                    accentVariant="primary"
+                    onInspectGame={setInspectedGame}
+                    onEditGame={handleEditGame}
+                    onViewCatalog={() => navigate({ to: '/games' })}
+                    onAddGame={() => navigate({ to: '/games/add-game' })}
+                    emptyText={t('dashboard.emptyBacklog')}
+                />
 
-                <CardHeader className="p-4 sm:p-6 pb-2">
-                    <div className="flex items-center space-x-2">
-                        <Badge variant="secondary" className="bg-primary/10 text-primary border-primary/20 text-xs">
-                            <Sparkles className="w-3 h-3 mr-1" />
-                            {t('dashboard.smartRecommendation')}
-                        </Badge>
-                    </div>
-                    <CardTitle className="text-lg sm:text-xl font-bold mt-2">
-                        {t('dashboard.whatToPlayNext')}
-                    </CardTitle>
-                    <CardDescription className="text-xs sm:text-sm">
-                        {t('dashboard.recommendationExplanation')}
-                    </CardDescription>
-                </CardHeader>
-
-                <CardContent className="p-4 sm:p-6 pt-2">
-                    {topRecommendedGame ? (
-                        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-4 rounded-xl bg-muted/40 border border-border">
-                            {topRecommendedGame.cover_url && (
-                                <img
-                                    src={topRecommendedGame.cover_url}
-                                    alt={topRecommendedGame.game_title}
-                                    className="w-20 h-28 sm:w-24 sm:h-32 rounded-lg object-cover shadow-sm shrink-0"
-                                    loading="lazy"
-                                />
-                            )}
-                            <div className="flex-1 space-y-1.5 min-w-0">
-                                <h3 className="text-base sm:text-lg font-bold truncate">
-                                    {topRecommendedGame.game_title}
-                                </h3>
-                                <div className="flex flex-wrap gap-1.5 text-xs text-muted-foreground">
-                                    {topRecommendedGame.platform && (
-                                        <Badge variant="outline" className="text-[11px]">
-                                            {topRecommendedGame.platform}
-                                        </Badge>
-                                    )}
-                                    {topRecommendedGame.game_type && (
-                                        <Badge variant="outline" className="text-[11px]">
-                                            {topRecommendedGame.game_type}
-                                        </Badge>
-                                    )}
-                                    {topRecommendedGame.length_hours && (
-                                        <span className="flex items-center">
-                                            <Clock className="w-3 h-3 mr-1" />
-                                            {topRecommendedGame.length_hours}h
-                                        </span>
-                                    )}
-                                </div>
-                                {weights && (
-                                    <p className="text-xs text-primary font-medium">
-                                        {t('dashboard.priorityScore')}:{' '}
-                                        {calculateCustomPriority(topRecommendedGame, weights).toFixed(1)} / 10
-                                    </p>
-                                )}
-                            </div>
-
-                            <div className="w-full sm:w-auto flex sm:flex-col gap-2 shrink-0">
-                                <Button
-                                    onClick={() => navigate({ to: '/games' })}
-                                    className="flex-1 sm:flex-initial h-10 min-h-11 text-xs font-semibold"
-                                >
-                                    {t('dashboard.viewInGames')}
-                                    <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
-                                </Button>
-                            </div>
-                        </div>
-                    ) : (
-                        <div className="text-center py-8 text-muted-foreground space-y-3">
-                            <p className="text-sm">
-                                {t('dashboard.emptyBacklog')}
-                            </p>
-                            <Button
-                                variant="outline"
-                                onClick={() => navigate({ to: '/games/add-game' })}
-                                className="min-h-11"
-                            >
-                                <Plus className="w-4 h-4 mr-2" />
-                                {t('appLayout.addGame')}
-                            </Button>
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
+                <FeaturedGameCard
+                    badgeText={t('dashboard.gameOfTheDayBadge')}
+                    badgeIcon={<Dices className="w-3 h-3 mr-1" />}
+                    title={t('dashboard.gameOfTheDayTitle')}
+                    description={t('dashboard.gameOfTheDayExplanation')}
+                    game={gameOfTheDay}
+                    priorityScore={gameOfTheDayScore}
+                    accentVariant="amber"
+                    onInspectGame={setInspectedGame}
+                    onEditGame={handleEditGame}
+                    onViewCatalog={() => navigate({ to: '/games' })}
+                    onAddGame={() => navigate({ to: '/games/add-game' })}
+                    onShuffle={
+                        games.length > 1
+                            ? () => setShuffleOffset((prev) => prev + 1)
+                            : undefined
+                    }
+                    emptyText={t('dashboard.emptyBacklog')}
+                />
+            </div>
 
             {/* Quick Links Section */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <Card
                     onClick={() => navigate({ to: '/games' })}
-                    className="border-border hover:border-primary/50 transition-colors cursor-pointer p-3 flex flex-row items-center justify-between touch-manipulation active:scale-[0.99]"
+                    className="border-border hover:border-primary/50 transition-colors cursor-pointer p-3.5 gap-0 flex flex-row items-center justify-between touch-manipulation active:scale-[0.99]"
                 >
                     <div className="flex items-center space-x-3">
-                        <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                        <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
                             <Gamepad2 className="w-5 h-5" />
                         </div>
                         <div>
-                            <h4 className="text-sm font-semibold">{t('appLayout.myGames')}</h4>
+                            <h4 className="text-sm font-semibold">
+                                {t('appLayout.myGames')}
+                            </h4>
                             <p className="text-xs text-muted-foreground">
                                 {t('dashboard.browseAll')}
                             </p>
                         </div>
                     </div>
-                    <ArrowRight className="w-4 h-4 text-muted-foreground" />
+                    <ArrowRight className="w-4 h-4 text-muted-foreground shrink-0" />
                 </Card>
 
                 <Card
                     onClick={() => navigate({ to: '/games/rating-config' })}
-                    className="border-border hover:border-primary/50 transition-colors cursor-pointer p-3 flex flex-row items-center justify-between touch-manipulation active:scale-[0.99]"
+                    className="border-border hover:border-primary/50 transition-colors cursor-pointer p-3.5 gap-0 flex flex-row items-center justify-between touch-manipulation active:scale-[0.99]"
                 >
                     <div className="flex items-center space-x-3">
-                        <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                        <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
                             <Sparkles className="w-5 h-5" />
                         </div>
                         <div>
-                            <h4 className="text-sm font-semibold">{t('appLayout.ratingConfig')}</h4>
+                            <h4 className="text-sm font-semibold">
+                                {t('appLayout.ratingConfig')}
+                            </h4>
                             <p className="text-xs text-muted-foreground">
                                 {t('dashboard.adjustWeights')}
                             </p>
                         </div>
                     </div>
-                    <ArrowRight className="w-4 h-4 text-muted-foreground" />
+                    <ArrowRight className="w-4 h-4 text-muted-foreground shrink-0" />
+                </Card>
+
+                <Card
+                    onClick={() => navigate({ to: '/games/import' })}
+                    className="border-border hover:border-primary/50 transition-colors cursor-pointer p-3.5 gap-0 flex flex-row items-center justify-between touch-manipulation active:scale-[0.99]"
+                >
+                    <div className="flex items-center space-x-3">
+                        <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                            <Download className="w-5 h-5" />
+                        </div>
+                        <div>
+                            <h4 className="text-sm font-semibold">
+                                {t('dashboard.importGames')}
+                            </h4>
+                            <p className="text-xs text-muted-foreground">
+                                {t('dashboard.importGamesDesc')}
+                            </p>
+                        </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-muted-foreground shrink-0" />
                 </Card>
             </div>
-        </div>
+
+            {/* Game Details Modal when inspecting a spotlighted game */}
+            <GameDetailsModal
+                game={inspectedGame}
+                open={Boolean(inspectedGame)}
+                onClose={() => setInspectedGame(null)}
+                onEdit={handleEditGame}
+            />
+        </motion.div>
     );
 };
 

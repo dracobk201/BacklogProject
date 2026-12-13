@@ -6,19 +6,55 @@ import type {
 } from '../types/database.types';
 
 /**
+ * Normalizes raw database rows from Supabase to ensure numeric fields
+ * (such as PostgreSQL numeric(2,1) excitement) are typed as JavaScript numbers.
+ */
+const normalizeBacklogItem = (raw: BacklogItem): BacklogItem => ({
+    ...raw,
+    excitement:
+        raw.excitement !== null && raw.excitement !== undefined
+            ? Number(raw.excitement)
+            : 3
+});
+
+/**
  * Fetches all backlog games for the currently authenticated user.
+ * Paginates in chunks of 1,000 rows to avoid Supabase PostgREST's default max-rows cap.
+ *
+ * @returns Complete list of non-deleted BacklogItem records
  */
 export const getBacklog = async (): Promise<BacklogItem[]> => {
-    const { data, error } = await supabase
-        .from('backlog')
-        .select('*')
-        .is('deleted_at', null);
+    const pageSize = 1000;
+    const allItems: BacklogItem[] = [];
+    let from = 0;
+    let hasMore = true;
 
-    if (error) {
-        throw new Error(error.message);
+    while (hasMore) {
+        const to = from + pageSize - 1;
+        const { data, error } = await supabase
+            .from('backlog')
+            .select('*')
+            .is('deleted_at', null)
+            .order('id', { ascending: true })
+            .range(from, to);
+
+        if (error) {
+            throw new Error(error.message);
+        }
+
+        const pageItems = ((data ?? []) as BacklogItem[]).map(
+            normalizeBacklogItem
+        );
+        allItems.push(...pageItems);
+
+        if (pageItems.length < pageSize) {
+            hasMore = false;
+        } else {
+            from += pageSize;
+        }
     }
 
-    return data as BacklogItem[];
+    return allItems;
 };
 
 /**
@@ -97,6 +133,7 @@ export const getGeneralUserPreferences =
 
 /**
  * Updates or creates the general user preferences for the currently authenticated user.
+ * Gracefully falls back if onboarding_completed column has not yet been migrated.
  */
 export const updateGeneralUserPreferences = async (
     prefs: Partial<UserPreferences>
@@ -114,6 +151,28 @@ export const updateGeneralUserPreferences = async (
         .single();
 
     if (error) {
+        if (
+            'onboarding_completed' in prefs &&
+            error.message.includes('onboarding_completed')
+        ) {
+            const fallbackPrefs = { ...prefs };
+            delete fallbackPrefs.onboarding_completed;
+            if (Object.keys(fallbackPrefs).length === 0) {
+                return {
+                    user_id: user.id,
+                    language: 'en',
+                    theme: 'dark',
+                    onboarding_completed: prefs.onboarding_completed
+                };
+            }
+            const retry = await supabase
+                .from('user_preferences')
+                .upsert({ user_id: user.id, ...fallbackPrefs })
+                .select()
+                .single();
+            if (retry.error) throw new Error(retry.error.message);
+            return retry.data as UserPreferences;
+        }
         throw new Error(error.message);
     }
 
@@ -139,10 +198,90 @@ export const addGameToBacklog = async (
         .single();
 
     if (error) {
+        if (
+            'import_source' in game &&
+            error.message.includes('import_source')
+        ) {
+            const fallbackGame = { ...game };
+            delete fallbackGame.import_source;
+            const retry = await supabase
+                .from('backlog')
+                .insert([{ ...fallbackGame, user_id: user.id }])
+                .select()
+                .single();
+            if (retry.error) throw new Error(retry.error.message);
+            return normalizeBacklogItem(retry.data as BacklogItem);
+        }
         throw new Error(error.message);
     }
 
-    return data as BacklogItem;
+    return normalizeBacklogItem(data as BacklogItem);
+};
+
+/**
+ * Adds multiple games to the authenticated user's backlog in batches.
+ * Inserts in chunks of 50 to maintain stability and prevent payload size limits.
+ *
+ * @param games - List of games to add without user_id or id
+ * @returns Array of inserted BacklogItem records
+ */
+export const addGamesBatch = async (
+    games: Omit<BacklogItem, 'id' | 'user_id'>[]
+): Promise<BacklogItem[]> => {
+    if (games.length === 0) return [];
+
+    const {
+        data: { user },
+        error: userError
+    } = await supabase.auth.getUser();
+    if (userError || !user) throw new Error('User not authenticated');
+
+    const insertedItems: BacklogItem[] = [];
+    const chunkSize = 50;
+
+    for (let i = 0; i < games.length; i += chunkSize) {
+        const chunk = games.slice(i, i + chunkSize).map((game) => ({
+            ...game,
+            user_id: user.id
+        }));
+
+        const { data, error } = await supabase
+            .from('backlog')
+            .insert(chunk)
+            .select();
+
+        if (error) {
+            if (error.message.includes('import_source')) {
+                const fallbackChunk = chunk.map((row) => {
+                    const copy = { ...row };
+                    delete copy.import_source;
+                    return copy;
+                });
+                const retry = await supabase
+                    .from('backlog')
+                    .insert(fallbackChunk)
+                    .select();
+                if (retry.error) throw new Error(retry.error.message);
+                if (retry.data) {
+                    insertedItems.push(
+                        ...(retry.data as BacklogItem[]).map(
+                            normalizeBacklogItem
+                        )
+                    );
+                }
+                continue;
+            }
+            throw new Error(error.message);
+        }
+
+        if (data) {
+            insertedItems.push(
+                ...(data as BacklogItem[]).map(normalizeBacklogItem)
+            );
+        }
+    }
+
+    return insertedItems;
 };
 
 /**
@@ -187,7 +326,7 @@ export const getGameById = async (id: string): Promise<BacklogItem | null> => {
         throw new Error(error.message);
     }
 
-    return data as BacklogItem;
+    return normalizeBacklogItem(data as BacklogItem);
 };
 
 /**
@@ -205,10 +344,25 @@ export const updateGameInfo = async (
         .single();
 
     if (error) {
+        if (
+            'import_source' in gameData &&
+            error.message.includes('import_source')
+        ) {
+            const fallback = { ...gameData };
+            delete fallback.import_source;
+            const retry = await supabase
+                .from('backlog')
+                .update(fallback)
+                .eq('id', id)
+                .select()
+                .single();
+            if (retry.error) throw new Error(retry.error.message);
+            return normalizeBacklogItem(retry.data as BacklogItem);
+        }
         throw new Error(error.message);
     }
 
-    return data as BacklogItem;
+    return normalizeBacklogItem(data as BacklogItem);
 };
 
 /**

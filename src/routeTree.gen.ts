@@ -16,6 +16,7 @@ import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authen
 import { Route as AuthenticatedProfileIndexRouteImport } from './routes/_authenticated.profile.index'
 import { Route as AuthenticatedGamesIndexRouteImport } from './routes/_authenticated.games.index'
 import { Route as AuthenticatedGamesRatingConfigRouteImport } from './routes/_authenticated.games.rating-config'
+import { Route as AuthenticatedGamesImportRouteImport } from './routes/_authenticated.games.import'
 import { Route as AuthenticatedGamesAddGameRouteImport } from './routes/_authenticated.games.add-game'
 import { Route as AuthenticatedGamesEditGameGameIdRouteImport } from './routes/_authenticated.games.edit-game.$gameId'
 
@@ -56,6 +57,12 @@ const AuthenticatedGamesRatingConfigRoute =
     path: '/games/rating-config',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedGamesImportRoute =
+  AuthenticatedGamesImportRouteImport.update({
+    id: '/games/import',
+    path: '/games/import',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedGamesAddGameRoute =
   AuthenticatedGamesAddGameRouteImport.update({
     id: '/games/add-game',
@@ -73,6 +80,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
   '/login': typeof LoginRoute
   '/games/add-game': typeof AuthenticatedGamesAddGameRoute
+  '/games/import': typeof AuthenticatedGamesImportRoute
   '/games/rating-config': typeof AuthenticatedGamesRatingConfigRoute
   '/games/': typeof AuthenticatedGamesIndexRoute
   '/profile/': typeof AuthenticatedProfileIndexRoute
@@ -83,6 +91,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/': typeof AuthenticatedIndexRoute
   '/games/add-game': typeof AuthenticatedGamesAddGameRoute
+  '/games/import': typeof AuthenticatedGamesImportRoute
   '/games/rating-config': typeof AuthenticatedGamesRatingConfigRoute
   '/games': typeof AuthenticatedGamesIndexRoute
   '/profile': typeof AuthenticatedProfileIndexRoute
@@ -95,6 +104,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/games/add-game': typeof AuthenticatedGamesAddGameRoute
+  '/_authenticated/games/import': typeof AuthenticatedGamesImportRoute
   '/_authenticated/games/rating-config': typeof AuthenticatedGamesRatingConfigRoute
   '/_authenticated/games/': typeof AuthenticatedGamesIndexRoute
   '/_authenticated/profile/': typeof AuthenticatedProfileIndexRoute
@@ -107,6 +117,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/games/add-game'
+    | '/games/import'
     | '/games/rating-config'
     | '/games/'
     | '/profile/'
@@ -117,6 +128,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/'
     | '/games/add-game'
+    | '/games/import'
     | '/games/rating-config'
     | '/games'
     | '/profile'
@@ -128,6 +140,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/_authenticated/'
     | '/_authenticated/games/add-game'
+    | '/_authenticated/games/import'
     | '/_authenticated/games/rating-config'
     | '/_authenticated/games/'
     | '/_authenticated/profile/'
@@ -191,6 +204,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedGamesRatingConfigRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/games/import': {
+      id: '/_authenticated/games/import'
+      path: '/games/import'
+      fullPath: '/games/import'
+      preLoaderRoute: typeof AuthenticatedGamesImportRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/games/add-game': {
       id: '/_authenticated/games/add-game'
       path: '/games/add-game'
@@ -211,6 +231,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteChildren {
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedGamesAddGameRoute: typeof AuthenticatedGamesAddGameRoute
+  AuthenticatedGamesImportRoute: typeof AuthenticatedGamesImportRoute
   AuthenticatedGamesRatingConfigRoute: typeof AuthenticatedGamesRatingConfigRoute
   AuthenticatedGamesIndexRoute: typeof AuthenticatedGamesIndexRoute
   AuthenticatedProfileIndexRoute: typeof AuthenticatedProfileIndexRoute
@@ -221,6 +242,7 @@ interface AuthenticatedRouteChildren {
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedGamesAddGameRoute: AuthenticatedGamesAddGameRoute,
+  AuthenticatedGamesImportRoute: AuthenticatedGamesImportRoute,
   AuthenticatedGamesRatingConfigRoute: AuthenticatedGamesRatingConfigRoute,
   AuthenticatedGamesIndexRoute: AuthenticatedGamesIndexRoute,
   AuthenticatedProfileIndexRoute: AuthenticatedProfileIndexRoute,
